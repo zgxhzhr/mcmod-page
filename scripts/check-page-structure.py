@@ -37,6 +37,7 @@ def main() -> int:
 
     problems = []
     warns = []
+    warns_late = []
 
     # 1. 标题层级
     heads = [(int(m.group(1)), m.group(2)) for m in re.finditer(r"\[h([1-6])=([^\]]+)\]", t)]
@@ -91,6 +92,57 @@ def main() -> int:
                     f"列表非末项应以「；」结尾，实际是「{last}」：{plain_li[:24]}…"
                     "（rules/01 §2.1.2）")
 
+    # 4.6 长页必须有标题（rules/02 §6.2.2.31：长介绍要分节，让目录出现）
+    body_chars = len(re.sub(r"<[^>]+>|\[[^\]]+\]|\s", "", t))
+    if not heads and body_chars > 800:
+        problems.append(
+            f"长页没有标题：正文 {body_chars} 字却没有一个 [hN=]，右侧目录永远是空的。"
+            "按 rules/02 §6.2.2.31，长介绍用 [h2=] 分节（emoji 段落不能代替标题）")
+
+    # 4.7 画廊（rules/09 §6.2.2.36）：只对「成组图片」要求 [h1=画廊]
+    # 判据：表格里的图 ≥2 张，或全页 ≥3 张。单张配图（横幅、示意图）不算画廊，不要求标题。
+    tbl_imgs = sum(len(re.findall(r"<img[\s>]", tbl, re.I))
+                   for tbl in re.findall(r"<table[\s\S]*?</table>", t, re.I))
+    all_imgs = len(re.findall(r"<img[\s>]", t))
+    is_gallery = tbl_imgs >= 2 or all_imgs >= 3
+    if is_gallery:
+        gal = re.search(r"\[h1=画廊\]", t)
+        if not gal:
+            problems.append(
+                f"成组图片（表格内 {tbl_imgs} 张 / 全页 {all_imgs} 张）但没有 [h1=画廊] —— "
+                "多图展示要挂在一级标题「画廊」下（rules/09 §6.2.2.36）")
+        else:
+            after = t[gal.end():]
+            if re.search(r"<p>(?![\s]*(<img|\[h|</?table))[^<]*[\u4e00-\u9fa5]", after):
+                problems.append(
+                    "[h1=画廊] 之后还有正文段落——画廊必须是页面最后一节，"
+                    "后面只能有图片表格或图片段落（rules/09 §6.2.2.36）")
+
+    # 4.8 图片六属性（rules/07 §图片表格的官方写法）
+    # 表格里的图（画廊）缺属性 = 阻断；正文里的单张配图缺属性 = 提醒
+    for i, im in enumerate(re.findall(r"<img[^>]*>", t), 1):
+        miss = [a for a in ("src", "title", "alt", "width", "height", "_src")
+                if f"{a}=" not in im]
+        # width/height 属于「原图尺寸」，不知道就不能编（2026-12-01 用户要求）
+        hard = [a for a in miss if a not in ("width", "height")]
+        soft = [a for a in miss if a in ("width", "height")]
+        if hard:
+            msg = f"第 {i} 张图缺少属性：{'、'.join(hard)}（src/title/alt/_src 必须齐全）"
+            if is_gallery:
+                problems.append(msg)
+            else:
+                warns_late.append(msg + "——单张配图建议补全")
+        if soft:
+            warns_late.append(
+                f"第 {i} 张图没有 {'、'.join(soft)}——原图没给尺寸就不要自己补，"
+                "等拿到真实尺寸再填")
+
+    # 4.9 空列表项 / 空段落
+    if re.search(r"<li[^>]*>\s*<p>\s*(<br\s*/?>)?\s*</p>\s*</li>", t):
+        problems.append("存在空列表项（<li><p><br></p></li>），是编辑器残留，应删")
+    if re.search(r"<p>[^<]{0,40}<br\s*/?>\s*</p>", t):
+        warns_late.append("<p> 里夹了 <br>，段落末尾的换行符应删掉")
+
     # 5. ban 与标题
     has_ban = "[ban:title_menu]" in t
     if heads and has_ban:
@@ -101,6 +153,8 @@ def main() -> int:
     # 6. 空段落
     if re.search(r"<p>\s*</p>", t):
         warns.append("存在空段落 <p></p>")
+
+    warns.extend(warns_late)
 
     # 输出
     print(f"字数：{len(re.sub(r'<[^>]+>|\[[^\]]+\]|\s', '', t))}")

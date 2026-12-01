@@ -70,6 +70,8 @@ CONTRAST = [
     re.compile(r"不是[^，。；]{1,20}[，,]\s*而是[^，。；]{1,24}"),
     re.compile(r"不再(?:只是|是)[^，。；]{1,20}[，,]\s*而是[^，。；]{1,24}"),
     re.compile(r"不是(?:简单的|单纯的|普通的)[^，。；]{1,20}"),
+    re.compile(r"不再(?:只|仅)[^，。；]{0,18}[，,]?\s*(?:还|也)"),
+    re.compile(r"不只(?:是)?[^，。；]{1,14}[，,]?\s*(?:还|也)"),
 ]
 # 三连排比 / 递进堆叠
 PARALLEL = [
@@ -87,6 +89,7 @@ SUBLIME = [
 HOLLOW_ADJ = [
     "丰富的", "流畅的", "完善的", "精美的", "强大的", "优秀的", "显著的", "极大的",
     "全面的", "独特的", "出色的", "卓越的", "多样的", "便捷的", "高效的", "灵活的",
+    "完整的", "一整套", "良好的", "丰富的玩法",
     "创新的", "细腻的", "贴心的", "完善的",
 ]
 # 模板结尾
@@ -100,7 +103,8 @@ NOMINALIZATION = ["方面", "程度", "过程", "情况", "相关", "进行", "�
                   "具备", "拥有", "存在", "使得", "通过对于"]
 # 过度口语（另一个极端，资料页不可有）
 COLLOQUIAL = ["嘛", "呗", "说白了", "反正", "贼", "挺", "超级", "哈", "啊", "呀",
-              "其实吧", "老实说"]
+              "其实吧", "老实说", "照常", "偶尔会", "单独列出", "有点", "稍微",
+              "都能", "都可以", "否则", "同一套", "也在其中", "在其中", "这一部分", "这一节", "心情好时"]
 # 表格/格式检查
 RE_H = re.compile(r"<h([1-6])[^>]*>(.*?)</h\1>", re.S | re.I)
 RE_TABLE = re.compile(r"<table[^>]*>(.*?)</table>", re.S | re.I)
@@ -117,6 +121,13 @@ SENT_SPLIT = re.compile(r"(?<=[。！？；])")
 
 
 # ---------------------------------------------------------------- 处理
+
+def strip_markers(text: str) -> str:
+    """去掉百科的方括号标记，避免把它们算成正文（[h1=概述] 不是 6 个字的内容）。"""
+    text = re.sub(r"\[h\d=[^\]]*\]", "", text)
+    text = re.sub(r"\[(?:ban|mark):[^\]]*\]", "", text)
+    return text
+
 
 def strip_html(text: str) -> tuple[str, str]:
     """返回 (纯文本, 原 HTML)；纯文本保留段落换行。"""
@@ -175,7 +186,7 @@ def snippets(text: str, pattern: str, limit: int = 3) -> list[str]:
 # ---------------------------------------------------------------- 主检测
 
 def check(raw: str, page_type: str = "page") -> dict:
-    plain, original = strip_html(raw)
+    plain, original = strip_html(strip_markers(raw))
     sents = sentences(plain)
     paras = paragraphs(plain)
     total_chars = len(re.sub(r"\s", "", plain))
@@ -352,6 +363,163 @@ def check(raw: str, page_type: str = "page") -> dict:
         if m:
             add("markdown 残留", 6, "正文里残留 markdown 语法", [m.group(0)[:40]])
             break
+
+    # 12. 空转开头（rules/03 §二：随着…的发展 / 在这个模组中）
+    hollow_open = re.findall(r"(?:^|\n)\s*随着[^，。\n]{0,20}[，,]", plain)
+    hollow_open += re.findall(r"(?:^|\n)\s*在这个模组中", plain)
+    if hollow_open:
+        add("空转开头", min(8, 4 * len(hollow_open)),
+            f"命中 {len(hollow_open)} 处「随着…」「在这个模组中」式开头",
+            [x.strip()[:30] for x in hollow_open[:3]])
+
+    # 13. 段末抒情/比喻收尾（rules/03 §二「升华收尾」、§10.2.3 ⑤）
+    LYRIC = [re.compile(r"(就像|仿佛|宛如|好像)[^。]{2,30}。?\s*$"),
+             re.compile(r"展现出[^。]{0,20}(一面|样子|模样)。?\s*$"),
+             re.compile(r"那是[^。]{0,24}的地方。?\s*$"),
+             re.compile(r"让[^。]{0,12}(停下脚步|心动|停不下来)。?\s*$")]
+    lyric_hits = []
+    for para in paras:
+        for pat in LYRIC:
+            m = pat.search(para)
+            if m:
+                lyric_hits.append(m.group(0)[:40])
+                break
+    if lyric_hits:
+        add("抒情/比喻收尾", min(15, 5 * len(lyric_hits)),
+            f"{len(lyric_hits)} 个段落以抒情或比喻句结尾", lyric_hits[:3])
+
+    # 14. 标题式反问（首段就是问句）
+    if paras and paras[0].strip().endswith(("？", "?")):
+        add("标题式反问", 5, "首段用问句开头，像宣传语而不是词条", [paras[0].strip()[:30]])
+
+    # 15. 列表同构（rules/10.2.3 ①：一段内 ≥5 项同一句式）
+    for ul in re.findall(r"<ul[^>]*>(.*?)</ul>|<ol[^>]*>(.*?)</ol>", original, re.S):
+        chunk = ul[0] or ul[1]
+        items = [re.sub(r"<[^>]+>", "", x).strip()
+                 for x in re.findall(r"<li[^>]*>(.*?)</li>", chunk, re.S)]
+        items = [x for x in items if x]
+        if len(items) >= 5:
+            prefixes = {x.split("：")[0][:6] for x in items if "：" in x}
+            if len(prefixes) >= 5:
+                add("列表同构", min(10, len(items)),
+                    f"{len(items)} 个列表项共用「名词：说明」同一模板（{len(prefixes)} 个不同名词）",
+                    items[:2])
+
+    # 16. 括注过度（rules/03 §三：一段里两个以上「（…）」）
+    for para in paras:
+        if len(re.findall(r"（[^）]{1,30}）", para)) >= 2:
+            add("括注过度", 4, "同一段落里出现 2 个以上括号插入语", [para[:40]])
+            break
+
+    # 17. 字数超基线（rules/03 §五：模组介绍 400–1200 字）
+    if page_type == "page" and total_chars > 1200:
+        _pen = min(10, (total_chars - 1200) // 200)
+        if _pen:
+            add("字数超基线", _pen, f"{total_chars} 字，超出模组介绍基线 400–1200 字")
+        else:
+            notes.append(f"{total_chars} 字，略超模组介绍基线 1200 字，未扣分")
+
+    # 17b. 补齐型对仗与空转补充（rules/10.2.3 ②③）
+    COMPLEMENT = [
+        (re.compile(r"(这|那)?也是一?条[^。]{0,20}(路线|途径|方式)"), "「这是一条…路线」式补齐"),
+        (re.compile(r"也是[^。]{0,20}之一"), "「也是…之一」式并列补充"),
+        (re.compile(r"既是[^。]{0,15}[，,]?\s*也是[^。]{0,15}"), "「既是…也是…」对仗"),
+        (re.compile(r"补上了[^。]{0,12}"), "「补上了…」空转"),
+        (re.compile(r"补充了[^。]{0,16}"), "「补充了…」空转"),
+        (re.compile(r"围绕[^。]{0,12}增加(?:了|一条)[^。]{0,16}"), "「围绕…增加了…」空转"),
+        (re.compile(r"同时加入[^。]{0,16}"), "「同时加入…」补齐"),
+        (re.compile(r"同时(?:也)?(?:为|让)[^。]{0,20}"), "「同时也…」递进垫背"),
+    ]
+    comp_hits = []
+    for pat, label in COMPLEMENT:
+        for m in pat.finditer(plain):
+            comp_hits.append((label, m.group(0)[:40]))
+    if comp_hits:
+        add("补齐型对仗", min(12, 4 * len(comp_hits)),
+            f"命中 {len(comp_hits)} 处补齐/递进句式",
+            [f"{l}：{s}" for l, s in comp_hits[:3]])
+
+    # 17b2. 口语化句式（2026-12-01 用户点名：都能进入 / 照常可以打开 / 偶尔会出售 / 否则她不会）
+    SPOKEN_PAT = [
+        (re.compile(r"都能[^。]{0,6}(进入|使用|打开|看到|获得)"), "「都能…」口语"),
+        (re.compile(r"都可以[^。]{0,6}(进入|使用|打开|看到|获得)"), "「都可以…」口语"),
+        (re.compile(r"照常[^。]{0,8}"), "「照常…」口语"),
+        (re.compile(r"否则[^。]{0,12}(不会|无法|不能)"), "「否则…不会」口语推论"),
+        (re.compile(r"偶尔会[^。]{0,10}"), "「偶尔会…」口语"),
+        (re.compile(r"偶尔[^。]{0,6}(出售|出现|生成)"), "「偶尔…」口语"),
+        (re.compile(r"单独列出[^。]{0,10}"), "「单独列出…」口语"),
+    ]
+    spoken_hits = []
+    for pat, label in SPOKEN_PAT:
+        for m in pat.finditer(plain):
+            spoken_hits.append((label, m.group(0)[:34]))
+    if spoken_hits:
+        add("口语化句式", min(12, 4 * len(spoken_hits)),
+            f"命中 {len(spoken_hits)} 处口语化句式",
+            [f"{l}：{s}" for l, s in spoken_hits[:3]])
+
+    # 17b5. 强对比变体（2026-12-01：不再只…还… / 不只…还…，单处即算）
+    STRICT_CONTRAST = [
+        re.compile(r"不再(?:只|仅)[^。，；]{0,20}[，,]?\s*(?:还|也)[^。，；]{0,20}"),
+        re.compile(r"不只(?:是)?[^。，；]{0,18}[，,]?\s*(?:还|也)[^。，；]{0,20}"),
+        re.compile(r"不只是[^。，；]{0,20}[，,]?\s*(?:更|还)[^。，；]{0,20}"),
+    ]
+    strict_hits = []
+    for pat in STRICT_CONTRAST:
+        strict_hits += [m.group(0)[:44] for m in pat.finditer(plain)]
+    if strict_hits:
+        add("对比变体", min(12, 4 * len(strict_hits)),
+            f"命中 {len(strict_hits)} 处「不再只…还…／不只…还…」对比变体",
+            strict_hits[:3])
+
+    # 17b4. 「越…越…」递进模板（2026-12-01：好感度越高，解锁的…越多）
+    more_hits = re.findall(r"越[^。，]{1,12}[，,]?[^。]{0,28}越(?:多|强|好|高|大|快)", plain)
+    if more_hits:
+        add("「越…越…」递进", min(8, 4 * len(more_hits)),
+            f"命中 {len(more_hits)} 处「越…越…」递进模板", more_hits[:3])
+
+    # 17b3. 「…起来」式口语收尾（2026-12-01：储存起来 / 收起来）
+    up_hits = re.findall(r"[\u4e00-\u9fa5]{1,4}起来[。；，]", plain)
+    if up_hits:
+        add("「…起来」口语", min(8, 4 * len(up_hits)),
+            f"命中 {len(up_hits)} 处「…起来」收尾", up_hits[:3])
+
+    # 17b6. 最高级评价句（2026-12-01：「是前往它们最短的路线」）
+    SUPERLATIVE = re.compile(
+        r"(?:是|作为)[^。，]{0,12}(?:最短|最长|最快|最强|最好|最全|唯一)[^。，]{0,10}(?:路线|途径|方式|选择|办法)?"
+        r"|永远(?:不会|不能|无法)[^。]{0,12}"
+        r"|不限于[^。，]{0,12}")
+    sup_hits = [m.group(0)[:40] for m in SUPERLATIVE.finditer(plain)]
+    if sup_hits:
+        add("最高级/评价句", min(12, 4 * len(sup_hits)),
+            f"命中 {len(sup_hits)} 处最高级或否定垫背表述", sup_hits[:3])
+
+    # 17c. 口语指代与模糊评价（rules/03 §三）
+    VAGUE = re.compile(r"就是它们|就是它|这就是那个|保持原样|照旧如初")
+    vague_hits = VAGUE.findall(plain)
+    if vague_hits:
+        add("口语指代/模糊评价", min(8, 4 * len(vague_hits)),
+            f"命中 {len(vague_hits)} 处指代含糊或评价含糊的说法",
+            vague_hits[:3])
+
+    # 17d. 对玩家的评价式收尾（抒情收尾的变体）
+    EVAL_END = re.compile(r"对[^。]{0,12}来说[^。]{0,30}(通常是|是|算是)[^。]{0,20}(地方|首选|第一)")
+    ev_hits = [p2 for p2 in paras if EVAL_END.search(p2)]
+    if ev_hits:
+        add("评价式收尾", min(10, 5 * len(ev_hits)),
+            f"{len(ev_hits)} 个段落以「对…来说…是…的地方」收尾", [x[-40:] for x in ev_hits[:2]])
+
+    # 18. 40 字以上长句（rules/03 §四；只列清单，按 §五之二 不扣分）
+    if lens and total_chars >= 400:
+        over40 = [s for s in sents if len(s) > 40]
+        over50 = [s for s in sents if len(s) > 50]
+        if len(over50) >= 3 and len(over50) / len(sents) >= 0.3:
+            add("兜圈子长句", 6,
+                f"{len(over50)}/{len(sents)} 句超过 50 字（{len(over50)/len(sents)*100:.0f}%），"
+                "多数是并列补充凑出来的长句")
+        if over40:
+            notes.append(f"{len(over40)} 句超过 40 字（最长 {max(len(s) for s in over40)} 字）——"
+                         f"按 §四 逐句看能否拆，例：{over40[0][:40]}…")
 
     penalty = sum(i["penalty"] for i in issues)
     score = max(0, 100 - penalty)

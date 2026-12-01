@@ -103,6 +103,28 @@ def audit_items(path):
     if not isinstance(data, list) or not data:
         blocks.append("JSON 不是非空数组")
 
+    # 刷怪蛋父资料只写一句（用户口径 2026-11-27）
+    _egg_children = [it for it in data
+                     if isinstance(it, dict) and not (it.get("regname") or "")
+                     and (it.get("category") or "") == "刷怪蛋"]
+    _parents = [it for it in data
+                if isinstance(it, dict) and not (it.get("regname") or "") and (it.get("html") or "")]
+    for _p in _parents:
+        _body = _p.get("html") or ""
+        _kids = [it for it in data if isinstance(it, dict) and (it.get("category") or "") == "刷怪蛋"
+                 and not (it.get("html") or "") and it is not _p]
+        if not _kids:
+            continue
+        _other_kids = [it for it in data if isinstance(it, dict)
+                       and not (it.get("html") or "") and (it.get("category") or "") != "刷怪蛋"
+                       and it is not _p]
+        if _other_kids:
+            continue  # 父资料还管着别的类型，按其它类型的要求写
+        if "<table" in _body or len(plain(_body)) > 60:
+            warns.append(f"[{_p.get('name')}] 刷怪蛋父资料写长了（{len(plain(_body))} 字"
+                         f"{'，含表格' if '<table' in _body else ''}）——只有刷怪蛋时一句话即可，"
+                         f"不用列表格（rules/05 §刷怪蛋的父资料只写一句话）")
+
     prev_end = None
     sections = []          # (name, html, remark) 供重复度计算
     for idx, it in enumerate(data, 1):
@@ -162,6 +184,12 @@ def audit_items(path):
                 blocks.append(f"[{name}] 正文写了耐久数值（{_m.group(0)}）但 durability 字段为空——"
                               f"耐久是站点字段，应填 JSON 的 durability，正文不重复")
 
+        # 资料页不加 [ban:title_menu]（用户口径 2026-11-27）
+        _hb = it.get("html") or ""
+        if "ban:title_menu" in _hb or "mark:title_menu" in _hb:
+            blocks.append(f"[{name}] 资料页出现 title_menu 标记——资料页需要分标题，目录要留着；"
+                          f"该标记只用于模组页（rules/04 §资料页不用 ban）")
+
         # 主次名称相同（2026-11-17 29737 BUFF 事故：ename 误从 zh_cn 查，中文名写进了英文栏）
         _nm = (it.get("name") or "").strip()
         _en = (it.get("ename") or "").strip()
@@ -190,6 +218,23 @@ def audit_items(path):
                               f"前面应有一个半角空格")
 
 
+        # 表格里的图标类数值必须用 [icon:]（2026-11-30 用户指出：护甲值写了裸数字）
+        _ICON_STAT = re.compile(r"生命|血量|护甲|盔甲|韧性|饥饿|饱食|饱和度")
+        for _tbl in re.findall(r"<table.*?</table>", h, re.S):
+            _heads = [re.sub(r"<[^>]+>", "", x).strip()
+                      for x in re.findall(r"<th[^>]*>(.*?)</th>", _tbl, re.S)]
+            if not _heads or not any(_ICON_STAT.search(x) for x in _heads):
+                continue
+            for _row in re.findall(r"<tr[^>]*>(.*?)</tr>", _tbl, re.S):
+                _cells = re.findall(r"<td[^>]*>(.*?)</td>", _row, re.S)
+                for _idx, _cell in enumerate(_cells[:len(_heads)]):
+                    if not _ICON_STAT.search(_heads[_idx]):
+                        continue
+                    _txt = re.sub(r"<[^>]+>", "", _cell).strip()
+                    if re.fullmatch(r"[\d.]+", _txt) and "[icon:" not in _cell:
+                        blocks.append(f"[{name}] 表格「{_heads[_idx]}」列写了裸数字 {_txt}——"
+                                      f"数值类属性要用 [icon:] 图标组（rules/01 §2.1.1）")
+
         # 1) 字段顺序
         keys = list(it.keys())
         # 顺序只在「同时出现了白名单里靠前和靠后的字段」时提示，不阻断
@@ -209,6 +254,11 @@ def audit_items(path):
                 blocks.append(f"[{name}] 字段 {k} 为空")
         if not it.get("icon32") and it.get("icon128"):
             warns.append(f"[{name}] 只给了大图标（icon32 为空）——批量脚本会勾「删除小图标」，确认是有意的")
+        # BUFF/DEBUFF 的大小图标都要（2026-11-30 用户指出：效果页只剩一个图标）
+        if (it.get("type") or "") in ("BUFF/DEBUFF", "BUFF", "DEBUFF") \
+                and it.get("icon128") and not it.get("icon32"):
+            blocks.append(f"[{name}] 效果页只有大图标——导出里 effects 的字段是 Icon/IconSmall，"
+                          f"不是物品的 largeIcon/smallIcon；小图标应从 IconSmall 取")
         # 抽象资料/通用文本本来就没有图标（rules/04 §唯一例外），不按此判
         # 只有「物品/方块」必须给大图标；实体/设定类允许无图标（导出异常或本就无图）
         if (not it.get("icon32") and not it.get("icon128")
