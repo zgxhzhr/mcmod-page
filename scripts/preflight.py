@@ -74,7 +74,12 @@ REQUIRED_READS = {
 
 
 def sha8(p: Path) -> str:
-    return hashlib.sha256(p.read_bytes()).hexdigest()[:8]
+    """规则文件指纹（前 8 位）。
+
+    换行统一成 LF 再算——Windows 检出是 CRLF、仓库里存 LF，
+    不归一化的话同一条规则在两边算出两个指纹，git checkout 一次就全盘对不上。
+    """
+    return hashlib.sha256(p.read_bytes().replace(b"\r\n", b"\n")).hexdigest()[:8]
 
 
 def rule_path(name: str) -> Path | None:
