@@ -218,6 +218,12 @@ def audit_items(path):
                               f"前面应有一个半角空格")
 
 
+        # 正文写提交方式/父子关系（rules/05 §6.1.11.1：综合的父子关系不写正文）
+        _meta = re.findall(r"(子资料|父资料|单独成页|不并入|合并到父|见各子资料|本条)", it.get("html") or "")
+        if _meta:
+            blocks.append(f"[{name}] 正文出现提交方式或父子关系「{_meta[0]}」——"
+                          f"这类说明只进 remark 与交付说明，读者只看内容（rules/05 §6.1.11.1）")
+
         # 正文复述站点字段（rules/06：分类/资料类型/模组名都是字段，不写正文）
         _redundant_field = re.findall(r"(?:分类为|资料分类[:：]|属于[^。，]{0,6}分类|资料类型[:：])", it.get("html") or "")
         if _redundant_field:
