@@ -37,6 +37,16 @@ git -c http.proxy= -c https.proxy= push origin main
 判据：`curl -s -o NUL -w "%{http_code}" https://github.com` 返回 200 才算连上；
 `Failed to connect … after 21000 ms` 是网络问题，不是仓库配置错，换通道重试即可。
 
+**先确认代理还在监听**——v2rayN 关掉之后 10808 会被拒，报错形如
+`Failed to connect to github.com:443 over proxy 127.0.0.1`，很容易被误读成「代理也不通」：
+
+```powershell
+Test-NetConnection -ComputerName 127.0.0.1 -Port 10808 -InformationLevel Quiet   # False = 代理没开
+Get-Process v2rayN -ErrorAction SilentlyContinue                                 # 空 = 进程没跑
+```
+
+端口关了就直接走直连（`-c http.proxy= -c https.proxy=`），别再对着环境变量试。
+
 ## 发布正文是公开的：别写交付清单
 
 release 正文对外可见。**不要写 classId、模组名 + 交付行数、哪天写了哪批**——
