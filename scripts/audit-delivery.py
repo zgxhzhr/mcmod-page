@@ -218,6 +218,13 @@ def audit_items(path):
                               f"前面应有一个半角空格")
 
 
+        # remark 里的括号注释（rules/02 §6.2.3 第 1 条硬性排除：不写括号注释）
+        _rm = it.get("remark") or ""
+        _paren = re.findall(r"（[^）]{0,24}(?:语言文件|按规则|只有 en_|en_US|zh_cn)[^）]{0,24}）", _rm)
+        if _paren:
+            blocks.append(f"[{name}] 附言里有括号注释 {_paren[0]} —— 名称来源直接写"
+                          f"「名称取自 en_us.json」，不要括注语言文件有没有（rules/02 §6.2.3）")
+
         # 表格里的图标类数值必须用 [icon:]（2026-11-30 用户指出：护甲值写了裸数字）
         _ICON_STAT = re.compile(r"生命|血量|护甲|盔甲|韧性|饥饿|饱食|饱和度")
         for _tbl in re.findall(r"<table.*?</table>", h, re.S):
