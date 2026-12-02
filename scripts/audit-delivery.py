@@ -270,6 +270,12 @@ def audit_items(path):
             blocks.append(f"[{name}] 正文复述了站点字段「{_redundant_field[0]}」——"
                           f"分类/资料类型填字段即可，正文只写可观测事实（rules/06）")
 
+        # 附言不写「我们怎么处理素材」（rules/02 §6.2.3 第 2 条硬性排除）
+        _empty_talk = re.findall(r"(正文留空|留空（|只填[^。；，]{0,6}|只补[^。；，]{0,6}|正文由父资料)", it.get("remark") or "")
+        if _empty_talk:
+            blocks.append(f"[{name}] 附言写「{_empty_talk[0]}…」是在讲我们怎么处理素材——"
+                          f"附言只写数据从哪来（rules/02 §6.2.3）")
+
         # remark 里的括号注释（rules/02 §6.2.3 第 1 条硬性排除：不写括号注释）
         _rm = it.get("remark") or ""
         _paren = re.findall(r"（[^）]{0,24}(?:语言文件|按规则|只有 en_|en_US|zh_cn)[^）]{0,24}）", _rm)
