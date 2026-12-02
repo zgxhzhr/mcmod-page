@@ -218,6 +218,12 @@ def audit_items(path):
                               f"前面应有一个半角空格")
 
 
+        # 正文复述站点字段（rules/06：分类/资料类型/模组名都是字段，不写正文）
+        _redundant_field = re.findall(r"(?:分类为|资料分类[:：]|属于[^。，]{0,6}分类|资料类型[:：])", it.get("html") or "")
+        if _redundant_field:
+            blocks.append(f"[{name}] 正文复述了站点字段「{_redundant_field[0]}」——"
+                          f"分类/资料类型填字段即可，正文只写可观测事实（rules/06）")
+
         # remark 里的括号注释（rules/02 §6.2.3 第 1 条硬性排除：不写括号注释）
         _rm = it.get("remark") or ""
         _paren = re.findall(r"（[^）]{0,24}(?:语言文件|按规则|只有 en_|en_US|zh_cn)[^）]{0,24}）", _rm)
