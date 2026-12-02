@@ -218,6 +218,46 @@ def audit_items(path):
                               f"前面应有一个半角空格")
 
 
+        # 综合页子资料必须留空（rules/05 §6.1.10）：父名去后缀得系列名，同前缀的子资料 html 必须为空
+        _pn = (it.get("name") or "").strip()
+        for _suf in ("装饰方块", "套具", "套装"):
+            if not (it.get("regname") or "").strip() and _pn.endswith(_suf):
+                _series = _pn[: -len(_suf)].strip()
+                if not _series:
+                    break
+                for _child in data:
+                    if (_child is it) or not (_child.get("regname") or "").strip():
+                        continue
+                    _cn = _child.get("name") or ""
+                    if not _cn.startswith(_series):
+                        continue
+                    # 只认「同一件东西」的后缀，避免把系列名前缀相同但无关的条目当子资料
+                    # （Gronckle 套装 vs Gronckle Furnace 曾是误报）
+                    _piece = {"装饰方块": r"(Log|Wood|Planks|Stairs|Slab|Fence|Gate|Button|Pressure|"
+                                          r"原木|木板|楼梯|台阶|栅栏|按钮|压力)",
+                              "套具": r"(Axe|Hoe|Pickaxe|Shovel|斧|锄|镐|锹)",
+                              "套装": r"(Helmet|Helmat|Chestplate|Leggings?|Boots|头盔|胸甲|护腿|靴)"}
+                    if not re.search(_piece[_suf], _cn, re.I):
+                        continue
+                    if (_child.get("html") or "").strip():
+                        blocks.append(f"[{name}] 综合的子资料「{_child.get('name')}」正文不为空——"
+                                      f"综合要求全文写在父资料、子资料 html 为空串（rules/05 §6.1.10）")
+                break
+
+        # 正文里的泛称与代码参数（2026-12-02 用户纠正）
+        _h = it.get("html") or ""
+        _vague = re.findall(r"(正确工具|特定工具)", _h)
+        if _vague:
+            blocks.append(f"[{name}] 正文写「{_vague[0]}」等于没写——要落到具体工具等级，"
+                          f"可从 data/**/tags/block/ 的 needs_*_tool 与 mineable/* 读（rules/01 §2.1.1）")
+        _param = re.findall(r"(攻速修正|伤害加成|基础伤害加成)", _h)
+        if _param:
+            blocks.append(f"[{name}] 正文写了构造参数名「{_param[0]}」——读者要的是游戏内数值："
+                          f"攻击伤害 = 玩家基础 1 + 构造参数 + 材质加成，攻速 = 4.0 + 构造参数（rules/01）")
+        _selfev = re.findall(r"本模组(?:添加|加入|新增|自带的?)", _h)
+        if _selfev:
+            blocks.append(f"[{name}] 正文写「{_selfev[0]}…」是自明信息——页面归属已说明来自本模组（rules/03）")
+
         # 正文写提交方式/父子关系（rules/05 §6.1.11.1：综合的父子关系不写正文）
         _meta = re.findall(r"(子资料|父资料|单独成页|不并入|合并到父|见各子资料|本条|语言文件|en_us\.json|lang/)", it.get("html") or "")
         if _meta:
