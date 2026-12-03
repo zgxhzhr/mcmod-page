@@ -244,6 +244,12 @@ def audit_items(path):
                                       f"综合要求全文写在父资料、子资料 html 为空串（rules/05 §6.1.10）")
                 break
 
+        # 实现层描述提醒（rules/02：渲染/贴图/代码/方法名这类读者用不到）
+        _impl = re.findall(r"(渲染|贴图|源码|代码里|class_|field_|method_|Mixin|字节码)", it.get("html") or "")
+        if _impl:
+            warns.append(f"[{name}] 正文出现实现层用词「{_impl[0]}」——确认这是玩家可见的信息，"
+                         f"否则删掉（rules/02「实现层描述不进正文」）")
+
         # 正文里的泛称与代码参数（2026-12-02 用户纠正）
         _h = it.get("html") or ""
         _vague = re.findall(r"(正确工具|特定工具)", _h)
