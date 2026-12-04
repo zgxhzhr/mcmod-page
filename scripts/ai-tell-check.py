@@ -405,6 +405,21 @@ def check(raw: str, page_type: str = "page") -> dict:
                     f"{len(items)} 个列表项共用「名词：说明」同一模板（{len(prefixes)} 个不同名词）",
                     items[:2])
 
+    # 15b. 抽象归类与口号句式（rules/03 §句式层，2026-12-04 实测）
+    _ABSTRACT = [
+        (r"分[两三四几]条线", "分N条线"),
+        (r"走另一条[^，。]{0,6}链", "走另一条…链"),
+        (r"[^，。]{0,10}才有[^，。]{0,8}[。！]?", "X才有Y 口号句"),
+        (r"围绕「?[^」]{2,12}」?展开", "围绕X展开"),
+    ]
+    for _pat, _label in _ABSTRACT:
+        for para in paras:
+            m2 = re.search(_pat, para)
+            if m2:
+                add("抽象归类/口号句", 6, f"「{m2.group(0).strip()}」是抽象概括（{_label}），改写成具体事实",
+                    [para[:40]])
+                break
+
     # 16. 括注过度（rules/03 §三：一段里两个以上「（…）」）
     for para in paras:
         if len(re.findall(r"（[^）]{1,30}）", para)) >= 2:

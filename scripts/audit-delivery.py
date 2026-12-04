@@ -244,6 +244,54 @@ def audit_items(path):
                                       f"综合要求全文写在父资料、子资料 html 为空串（rules/05 §6.1.10）")
                 break
 
+        # 饥饿值 / 饱和度必须带图标（rules/01 §2.3）：一个写了图标另一个没写，审核会退
+        _body = it.get("html") or ""
+        for _kw, _ic in (("饥饿值", "hunger-level"), ("饱和度", "saturation-level"), ("饱食度", "saturation-level")):
+            if _kw in _body and _ic not in _body:
+                warns.append(f"[{name}] 正文写了「{_kw}」但没用 [icon:{_ic}=…] 图标——"
+                             f"数值型属性一律用图标（rules/01 §2.3）")
+
+        _plain = re.sub(r"<[^>]+>", "", _body)
+        # 兜底句（rules/04：换到同类另一件物品上依然通读的句子）
+        _FILLER = ("合成用的材料", "合成用的物品", "石质或木质的装饰方块", "石质或木质方块",
+                   "本模组添加的物品", "本模组添加的方块", "近战武器。", "护甲部件。", "工具。")
+        # 只按段落首句判定，避免表格表头「工具」这类误伤
+        for _para in re.findall(r"<p>(.*?)</p>", _body, re.S):
+            _p = re.sub(r"<[^>]+>", "", _para).strip()
+            for _f in _FILLER:
+                if _p.startswith(_f.rstrip("。")):
+                    warns.append(f"[{name}] 正文疑似兜底句「{_f}」——查清实际用途后重写（rules/04）")
+                    break
+            else:
+                continue
+            break
+
+        # 原版英文名（rules/03：原版对象用官方中文名）
+        _VANILLA_EN = {"Evoker": "唤魔者", "Sand": "沙子", "Frog": "青蛙", "Zombie": "僵尸",
+                       "Skeleton": "骷髅", "Creeper": "苦力怕", "Spider": "蜘蛛",
+                       "Witch": "女巫", "Enderman": "末影人"}
+        for _en, _zh in _VANILLA_EN.items():
+            if re.search(rf"原版\s*{_en}\b|{_en}\s*掉落", _plain):
+                blocks.append(f"[{name}] 正文出现原版英文名「{_en}」，应写「{_zh}」（rules/03）")
+                break
+
+        # 英文 goal 类名（rules/04：要映射成行为描述）
+        _goal = re.findall(r"\b\w+Goal\b", _plain)
+        if _goal:
+            blocks.append(f"[{name}] 正文出现 goal 类名「{_goal[0]}」——应映射成行为描述（rules/04）")
+
+        # 实体页缺图标（导出正常时实体都有 32/128）
+        if it.get("type") == "生物/实体" and not (it.get("icon32") or "").strip():
+            warns.append(f"[{name}] 实体页没有图标——确认导出是否漏图，别默认它没有")
+
+        # 堆叠 0 的内部物品不该建页（rules/04）
+        if str(it.get("maxstack", "")).strip() == "0":
+            blocks.append(f"[{name}] maxstack 为 0——内部图标物品，不建资料页（rules/04）")
+
+        # 自然生成页不应有图标（结构本身没有图标）
+        if (it.get("category") or "") == "自然生成" and (it.get("icon32") or "").strip():
+            warns.append(f"[{name}] 自然生成条目带了图标——结构没有图标，别拿内部方块冒充（rules/04）")
+
         # 实现层描述提醒（rules/02：渲染/贴图/代码/方法名这类读者用不到）
         _impl = re.findall(r"(渲染|贴图|源码|代码里|class_|field_|method_|Mixin|字节码)", it.get("html") or "")
         if _impl:

@@ -162,6 +162,15 @@ def main() -> int:
     readme = next((d / n for n in ("README.md", "readme.md") if (d / n).exists()), None)
     readme_txt = readme.read_text(encoding="utf-8", errors="replace") if readme else ""
 
+    # ⓪ 预览页过期检查：preview.html 比任何源文件旧，说明改了正文没重跑 make-preview
+    preview = next((d / n for n in ("preview.html",) if (d / n).exists()), None)
+    if preview:
+        newest = max([p.stat().st_mtime for p in d.iterdir()
+                      if p.suffix in (".html", ".json", ".md") and p.name != "preview.html"] or [0])
+        if newest > preview.stat().st_mtime:
+            blocks.append("preview.html 比源文件旧 —— 改完正文没重跑 make-preview.py，"
+                          "预览页展示的是旧内容")
+
     # ① 规则块阅读声明：验证条款存在 + 指纹匹配
     if not a.no_declaration:
         if not readme:
