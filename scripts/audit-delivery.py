@@ -292,6 +292,13 @@ def audit_items(path):
         if (it.get("category") or "") == "自然生成" and (it.get("icon32") or "").strip():
             warns.append(f"[{name}] 自然生成条目带了图标——结构没有图标，别拿内部方块冒充（rules/04）")
 
+        # 附言里的实现细节（rules/02 §6.2.3：remark 只写数据来源，不写类名/方法名/逻辑）
+        _rm = it.get("remark") or ""
+        _impl_rm = re.findall(r"(Procedure|createAttributes|strength\(\)|ArmorMaterial|\bTier\b|"
+                              r"m_\d+_|shoot\(|注册类|效果类|tick)", _rm)
+        if _impl_rm:
+            warns.append(f"[{name}] 附言里写了实现细节「{_impl_rm[0]}」——remark 只写数据来源（rules/02 §6.2.3）")
+
         # 实现层描述提醒（rules/02：渲染/贴图/代码/方法名这类读者用不到）
         _impl = re.findall(r"(渲染|贴图|源码|代码里|class_|field_|method_|Mixin|字节码)", it.get("html") or "")
         if _impl:
