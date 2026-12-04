@@ -63,6 +63,36 @@ def parse_palette(data: bytes) -> list[str]:
     return [m.decode() for m in ID_RE.findall(seg)]
 
 
+def parse_entities(data: bytes, palette: set[str]) -> list[str]:
+    """结构 NBT 里可以直接内嵌实体：找 id 字符串，排除调色板方块与战利品表。"""
+    ids = set()
+    for m in re.finditer(rb"id", data):
+        p = m.end()
+        if p + 2 > len(data):
+            continue
+        n = struct.unpack(">H", data[p:p + 2])[0]
+        if not 3 <= n <= 60:
+            continue
+        s = data[p + 2:p + 2 + n]
+        if not re.fullmatch(rb"[a-z0-9_]+:[a-z0-9_/]+", s):
+            continue
+        sid = s.decode()
+        # 只留模组自己的实体：排除调色板方块、战利品表，以及物品（手里拿的、箱里的）
+        if sid in palette or "chests/" in sid:
+            continue
+        if sid.startswith("minecraft:"):
+            continue
+        # 只排除物品/方块类后缀；_rune 与 _spawner 本身是实体，保留
+        if sid.endswith(("_loot", "_blade", "_heart", "_caller", "_icon", "_ingot",
+                          "_scales", "_tooth", "_feather", "_fur", "_crystal", "_ball",
+                          "_spike", "_weapon", "_altar", "_log", "_tiles", "_ore",
+                          "_block", "_ashes", "_shard", "_eye", "_ribs", "_meat",
+                          "_mix", "_totem", "_elixir")):
+            continue
+        ids.add(sid)
+    return sorted(ids)
+
+
 def parse_containers(data: bytes) -> list[dict]:
     """方块实体里的 LootTable：NBT 字符串是「2 字节长度 + 内容」。"""
     out = set()
@@ -108,6 +138,7 @@ def inspect(jar: Path, name: str) -> dict:
         "block_entries": parse_blocks_count(data),
         "palette": [{"id": k, "states": v} for k, v in sorted(counts.items(), key=lambda kv: -kv[1])],
         "containers": parse_containers(data),
+        "entities": parse_entities(data, set(counts)),
     }
 
 
@@ -139,6 +170,8 @@ def main() -> int:
         print(f"== {r['name']}  {dim}  方块条目 {r['block_entries']}")
         for p in r["palette"][:10]:
             print(f"   {p['id']:<34}状态 {p['states']}")
+        for e in r["entities"]:
+            print(f"   内嵌实体：{e}")
         for c in r["containers"]:
             print(f"   箱子战利品表：{c['loot_table']}")
         print()
