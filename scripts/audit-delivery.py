@@ -219,6 +219,14 @@ def audit_items(path):
                               f"前面应有一个半角空格")
 
 
+        # 母岩资源父资料（rules/05 §6.1.12）：命名与子资料留空
+        _nm = (it.get("name") or "").strip()
+        if _nm.endswith("母岩资源"):
+            if not str(it.get("ename") or "").strip().endswith("Budding Resources"):
+                warns.append(f"[{name}] 母岩资源父资料的 ename 应为「<系列> Budding Resources」（rules/05）")
+            if (it.get("html") or "").strip() == "":
+                blocks.append(f"[{name}] 母岩资源父资料正文为空——父资料要写生长机制与阶段表（rules/05）")
+
         # 综合页子资料必须留空（rules/05 §6.1.10）：父名去后缀得系列名，同前缀的子资料 html 必须为空
         _pn = (it.get("name") or "").strip()
         for _suf in ("装饰方块", "套具", "套装"):
