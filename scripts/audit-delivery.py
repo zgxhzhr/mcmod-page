@@ -32,7 +32,8 @@ from itertools import combinations
 #   · remark 选填（用户可能要求不填）
 #   · 图标裸 base64（不加 data: 前缀）
 FIELD_ORDER = ["id", "name", "ename", "regname", "category", "type",
-               "maxstack", "damage", "durability", "html", "icon32", "icon128", "remark"]
+               "maxstack", "damage", "durability", "html", "icon32", "icon128",
+               "deleteSmallIcon", "deleteLargeIcon", "remark"]
 
 # 历史翻车词表，只增不减（每发现一次就加一条，并注明出事的模组 id）
 BLACKLIST = [
@@ -291,6 +292,20 @@ def audit_items(path):
         # 自然生成页不应有图标（结构本身没有图标）
         if (it.get("category") or "") == "自然生成" and (it.get("icon32") or "").strip():
             warns.append(f"[{name}] 自然生成条目带了图标——结构没有图标，别拿内部方块冒充（rules/04）")
+
+        # 删除大/小图标布尔（2026-12-05）：抽象资料与维度两个都勾；实体缺小图标不勾删除小图标
+        _is_entity = "实体" in (it.get("type") or "") or "生物" in (it.get("type") or "")
+        _is_abstract = not str(it.get("regname") or "").strip() and not (it.get("icon32") or "") and not (it.get("icon128") or "")
+        _is_dim = any(k in ((it.get("type") or "") + (it.get("category") or "")) for k in ("维度", "自然生成"))
+        _has32 = bool((it.get("icon32") or "").strip())
+        _has128 = bool((it.get("icon128") or "").strip())
+        if _is_abstract or _is_dim:
+            if it.get("deleteSmallIcon") is not True or it.get("deleteLargeIcon") is not True:
+                blocks.append(f"[{name}] 抽象资料/维度应显式写 deleteSmallIcon=true 与 deleteLargeIcon=true"
+                              f"（rules/04：无图标条目两个都勾）")
+        if _is_entity and not _has32 and it.get("deleteSmallIcon") is True:
+            blocks.append(f"[{name}] 实体缺小图标却写了 deleteSmallIcon=true——"
+                          f"实体小图标应是头像，缺图先不删（rules/04）")
 
         # 附言里的实现细节（rules/02 §6.2.3：remark 只写数据来源，不写类名/方法名/逻辑）
         _rm = it.get("remark") or ""

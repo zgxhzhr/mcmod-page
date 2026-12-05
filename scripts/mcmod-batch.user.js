@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MC百科 批量新增资料（通用）
 // @namespace    local.mcmod.batchadd
-// @version      2.55
+// @version      2.56
 // @description  /item/add/* 批量新增；/item/list/* 读取列表；/item/edit/* 批量编辑资料；/class/edit/* 模组介绍再编辑
 // @match        https://www.mcmod.cn/item/add/*
 // @match        https://www1.mcmod.cn/item/add/*
@@ -327,7 +327,20 @@
    *  @param {boolean} has32  是否提供了 icon32
    *  @param {boolean} has128 是否提供了 icon128
    */
-  function syncIconDeleteBoxes(has32, has128) {
+  /** 按字段分别设置「删除大图标 / 删除小图标」两个勾选（v2.41 起支持独立控制，v2.60 起支持显式布尔）。**
+   *
+   * 优先级：
+   *  1. 行里明确写了 deleteSmallIcon / deleteLargeIcon（布尔）→ 完全按它来；
+   *  2. 抽象资料（用于综合的父资料、引用文本、通用文本）→ 两个都勾；
+   *  3. 维度 / 自然生成 → 两个都勾（本身没有图标）；
+   *  4. 实体没有 icon32 → **不勾**「删除小图标」（实体小图标应是头像，缺了先别删，等补图）；
+   *  5. 其余按老启发式：没 icon32 勾「删除小图标」，没 icon128 且没 icon32 勾「删除大图标」。
+   *
+   * @param {object} it 行数据（含 icon32 / icon128 / type / category / regname / deleteSmallIcon / deleteLargeIcon）
+   */
+  function syncIconDeleteBoxes(it) {
+    const has32 = !!it.icon32;
+    const has128 = !!it.icon128;
     const ownLbl = (el) => {
       if (el.labels && el.labels.length) {
         return [...el.labels].map((l) => l.textContent || '').join(' ');
@@ -347,28 +360,54 @@
     const boxes = [...document.querySelectorAll('input[type=checkbox]')].filter(isDel);
     if (!boxes.length) return { found: 0, changed: 0 };
 
+    // ---- 默认值判定 ----
+    const type = String(it.type || '');
+    const cat = String(it.category || '');
+    const isAbstract = !String(it.regname || '').trim() && !has32 && !has128;
+    const isReference = /引用文本|通用文本|抽象/.test(type + cat);
+    const isDimension = /维度|自然生成/.test(type + cat);
+    const isEntity = /实体|生物/.test(type);
+
+    let wantSmall;
+    let wantBig;
+    if (typeof it.deleteSmallIcon === 'boolean') {
+      wantSmall = it.deleteSmallIcon;
+    } else if (isAbstract || isReference || isDimension) {
+      wantSmall = true;
+    } else if (isEntity && !has32) {
+      wantSmall = false;             // 实体缺小图标：不删，等补头像
+    } else {
+      wantSmall = !has32;
+    }
+
+    if (typeof it.deleteLargeIcon === 'boolean') {
+      wantBig = it.deleteLargeIcon;
+    } else if (isAbstract || isReference || isDimension) {
+      wantBig = true;
+    } else if (isEntity && !has32) {
+      wantBig = !has128;             // 没小图标时大图标仍按有无判定
+    } else {
+      wantBig = !has128 && !has32;   // 只给 icon32 时不勾：站方会自动同步大图标
+    }
+
     let changed = 0;
     for (const box of boxes) {
       const text = labelOf(box);
       const isSmall = /删除小图标/.test(text) || (!/删除(大)图标/.test(text) && /小/.test(text));
       const isBig = /删除大图标/.test(text);
       let want;
-      if (isSmall) {
-        want = !has32;
-      } else if (isBig) {
-        want = !has128 && !has32;   // 只给 icon32 时不勾：站方会自动同步大图标
-      } else {
-        want = !(has32 || has128);  // 「删除大小图标」合并框：任一有就不勾
-      }
+      if (isSmall) want = wantSmall;
+      else if (isBig) want = wantBig;
+      else want = wantSmall && wantBig;   // 合并框：两个都要删才勾
       if (box.checked !== want) { box.click(); changed += 1; }
     }
     if (changed) {
       log('图标勾选已调整 ' + changed + ' 个（icon32=' + (has32 ? '有' : '无') +
-          '，icon128=' + (has128 ? '有' : '无') + '）');
+          '，icon128=' + (has128 ? '有' : '无') +
+          '，删除小=' + (wantSmall ? '勾' : '不勾') + '，删除大=' + (wantBig ? '勾' : '不勾') + '）');
     }
     return { found: boxes.length, changed };
   }
-
   async function fillOne(it) {
     ensureType(it.type);
     await sleep(1200);
@@ -398,7 +437,7 @@
     setVal(qm('remark'), it.remark || ('批量录入 ' + classId));
 
     // 无图标的条目也要勾选「删除大小图标」——不能只在有图标时才处理
-    syncIconDeleteBoxes(!!it.icon32, !!it.icon128);
+    syncIconDeleteBoxes(it);
     // v2.50（2026-11-16 审核附言）：没图标必须**显式清空** base64。
     // 「删除小/大图标」勾选只负责「以后谁传了都不显示」，它删不掉编辑面板里
     // 这次带进来的那张图；面板里残留上一张，提交就带着它一起走。所以一律走 clearOrSet。
@@ -441,7 +480,7 @@
     }
     await sleep(500);
     // 填表过程中「同步至大图标」等操作可能重绘并恢复勾选，这里兜底一次（无图标同样兜底）
-    syncIconDeleteBoxes(!!it.icon32, !!it.icon128);
+    syncIconDeleteBoxes(it);
     await sleep(200);
   }
 
