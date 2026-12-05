@@ -96,3 +96,8 @@ python scripts/parse-structure.py <jar> [结构名] [--json]
 - 批量脚本 v2.56：`syncIconDeleteBoxes` 改为接收整行数据，旧行为在不写布尔时保持兼容；
 - 已有交付无需回改：不写 `deleteSmallIcon` / `deleteLargeIcon` 时走默认判定；
   但**实体缺小图标**的条目行为会变（不再自动勾删除小图标），这是本次有意调整。
+
+## 打包说明
+
+本版删掉了早期整棵复制出来的 `scripts/scripts/` 旧副本（142 个文件 / 1.3 MB，
+逐文件比对确认无独有内容），zip 里不再包含它。
