@@ -109,7 +109,8 @@ def audit_items(path):
                      if isinstance(it, dict) and not (it.get("regname") or "")
                      and (it.get("category") or "") == "刷怪蛋"]
     _parents = [it for it in data
-                if isinstance(it, dict) and not (it.get("regname") or "") and (it.get("html") or "")]
+                if isinstance(it, dict) and not (it.get("regname") or "") and (it.get("html") or "")
+                and ("刷怪蛋" in ((it.get("name") or "") + (it.get("category") or "")))]
     for _p in _parents:
         _body = _p.get("html") or ""
         _kids = [it for it in data if isinstance(it, dict) and (it.get("category") or "") == "刷怪蛋"
@@ -463,7 +464,8 @@ def audit_items(path):
             n = len(CJK.findall(s))
             if n > 40:
                 blocks.append(f"[{name}] 句长 {n} 汉字超 40：{s.strip()[:30]}…")
-        if txt.strip() and len(CJK.findall(txt)) < 60:
+        _is_parent = not (it.get("regname") or "").strip()
+        if txt.strip() and len(CJK.findall(txt)) < 60 and not _is_parent:
             warns.append(f"[{name}] 正文仅 {len(CJK.findall(txt))} 汉字，可能过薄")
 
         # 4) 图标
