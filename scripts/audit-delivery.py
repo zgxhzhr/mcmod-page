@@ -298,7 +298,8 @@ def audit_items(path):
             blocks.append(f"[{name}] 正文出现 goal 类名「{_goal[0]}」——应映射成行为描述（rules/04）")
 
         # 实体页缺图标（导出正常时实体都有 32/128）
-        if it.get("type") == "生物/实体" and not (it.get("icon32") or "").strip():
+        if (it.get("type") == "生物/实体" and not (it.get("icon32") or "").strip()
+                and (it.get("regname") or "").strip()):
             warns.append(f"[{name}] 实体页没有图标——确认导出是否漏图，别默认它没有")
 
         # 堆叠 0 的内部物品不该建页（rules/04）
