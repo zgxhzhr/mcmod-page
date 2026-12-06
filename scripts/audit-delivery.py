@@ -220,6 +220,13 @@ def audit_items(path):
                               f"前面应有一个半角空格")
 
 
+        # 通用文本页的类型必须跟随被引用条目族（rules/05 §6.1.9，2026-12-06 口径）
+        if (it.get("type") or "") == "游戏设定" and any(
+                isinstance(x, dict) and (x.get("remark") or "").find("通用文本") >= 0
+                and x is not it for x in data):
+            blocks.append(f"[{name}] 通用文本页的资料类型写成了「游戏设定」——"
+                          f"应跟随引用方（实体族用「生物/实体」，物品族用「物品/方块」）（rules/05 §6.1.9）")
+
         # 母岩资源父资料（rules/05 §6.1.12）：命名与子资料留空
         _nm = (it.get("name") or "").strip()
         if _nm.endswith("母岩资源"):
@@ -312,7 +319,8 @@ def audit_items(path):
             if it.get("deleteSmallIcon") is not True or it.get("deleteLargeIcon") is not True:
                 blocks.append(f"[{name}] 抽象资料/维度应显式写 deleteSmallIcon=true 与 deleteLargeIcon=true"
                               f"（rules/04：无图标条目两个都勾）")
-        if _is_entity and not _has32 and it.get("deleteSmallIcon") is True:
+        _is_abstract_row = not (it.get("regname") or "").strip()
+        if _is_entity and not _has32 and not _is_abstract_row and it.get("deleteSmallIcon") is True:
             blocks.append(f"[{name}] 实体缺小图标却写了 deleteSmallIcon=true——"
                           f"实体小图标应是头像，缺图先不删（rules/04）")
 
