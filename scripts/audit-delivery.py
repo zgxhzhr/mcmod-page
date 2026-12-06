@@ -325,6 +325,13 @@ def audit_items(path):
             blocks.append(f"[{name}] 实体缺小图标却写了 deleteSmallIcon=true——"
                           f"实体小图标应是头像，缺图先不删（rules/04）")
 
+        # 生命值 / 攻击伤害 / 护甲 必须带图标（rules/01 §2.3）
+        for _kw, _ic in (("生命值", "health"), ("攻击伤害", "health"), ("护甲值", "armor")):
+            if re.search(rf"{_kw}\s*\d", _plain) and f"[icon:{_ic}=" not in _plain:
+                warns.append(f"[{name}] 正文把「{_kw}」写成了裸数字——数值型属性用 "
+                             f"[icon:{_ic}=…]（rules/01 §2.3）")
+                break
+
         # 附言里的实现细节（rules/02 §6.2.3：remark 只写数据来源，不写类名/方法名/逻辑）
         _rm = it.get("remark") or ""
         _impl_rm = re.findall(r"(Procedure|createAttributes|strength\(\)|ArmorMaterial|\bTier\b|"
