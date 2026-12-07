@@ -299,6 +299,7 @@ def audit_items(path):
 
         # 实体页缺图标（导出正常时实体都有 32/128）
         if (it.get("type") == "生物/实体" and not (it.get("icon32") or "").strip()
+                and not (it.get("icon128") or "").strip()
                 and (it.get("regname") or "").strip()):
             warns.append(f"[{name}] 实体页没有图标——确认导出是否漏图，别默认它没有")
 
@@ -321,9 +322,10 @@ def audit_items(path):
                 blocks.append(f"[{name}] 抽象资料/维度应显式写 deleteSmallIcon=true 与 deleteLargeIcon=true"
                               f"（rules/04：无图标条目两个都勾）")
         _is_abstract_row = not (it.get("regname") or "").strip()
-        if _is_entity and not _has32 and not _is_abstract_row and it.get("deleteSmallIcon") is True:
-            blocks.append(f"[{name}] 实体缺小图标却写了 deleteSmallIcon=true——"
-                          f"实体小图标应是头像，缺图先不删（rules/04）")
+        if (_is_entity and not _has32 and not _is_abstract_row
+                and "deleteSmallIcon" not in it):
+            warns.append(f"[{name}] 实体没有小图标却没写 deleteSmallIcon——"
+                         f"按 rules/04 显式写 false（保留未提供状态）或 true（勾删除）")
 
         # 生命值 / 攻击伤害 / 护甲 必须带图标（rules/01 §2.3）
         for _kw, _ic in (("生命值", "health"), ("攻击伤害", "health"), ("护甲值", "armor")):
@@ -419,7 +421,9 @@ def audit_items(path):
             if not it.get(k) and not is_abstract:
                 blocks.append(f"[{name}] 字段 {k} 为空")
         if not it.get("icon32") and it.get("icon128"):
-            warns.append(f"[{name}] 只给了大图标（icon32 为空）——批量脚本会勾「删除小图标」，确认是有意的")
+            if it.get("deleteSmallIcon") is not False:
+                warns.append(f"[{name}] 只给了大图标（icon32 为空）且未显式写 deleteSmallIcon=false"
+                             f"——默认会勾「删除小图标」，确认是有意的")
         # BUFF/DEBUFF 的大小图标都要（2026-11-30 用户指出：效果页只剩一个图标）
         if (it.get("type") or "") in ("BUFF/DEBUFF", "BUFF", "DEBUFF") \
                 and it.get("icon128") and not it.get("icon32"):
