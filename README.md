@@ -1,5 +1,10 @@
 # mcmod-page
 
+[![License: CC BY-NC-SA 4.0](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey.svg)](LICENSE)
+
+> **许可：CC BY-NC-SA 4.0**（署名—非商业性使用—相同方式共享 4.0 国际）。
+> 可自由使用、修改、再分发，但须署名、不得商用、衍生作品须以同样协议发布。全文见 [LICENSE](LICENSE)。
+
 MC百科（mcmod.cn）的两套配套工具：
 
 1. **页面编写技能** —— 路由页 + 规则块，把模组 jar 变成能直接粘进百科「源代码编辑器」的正文，并按站方审核口径自检
@@ -258,13 +263,14 @@ git -c http.proxy= -c https.proxy= push origin main
 
 ## License
 
-- **本仓库（代码 + 文档）：MIT**，全文见 [LICENSE](LICENSE)
+- **本仓库（代码 + 文档）：CC BY-NC-SA 4.0**（署名—非商业性使用—相同方式共享 4.0 国际），全文见 [LICENSE](LICENSE)
 - **两个 fork 沿用上游许可**：LetMeSeeSee = **LGPL-3.0**，IconRenderer = **GPL-3.0**
 - **GPL/LGPL 二进制只发在各自 fork 的 release 里**，不在本仓库：
   - [LetMeSeeSee · mcauto-1.0.8](https://github.com/zgxhzhr/LetMeSeeSee/releases/tag/mcauto-1.0.8)
   - [IconRenderer · fabric-all-mcauto](https://github.com/zgxhzhr/IconRenderer/releases/tag/fabric-all-mcauto)
-- **导出器 meowarchive 是自研 MIT**，发布在[独立仓库](https://github.com/zgxhzhr/meowarchive)，不在本仓库 release
-- 本仓库 release 只放 MIT 产物：流水线包（world mod 已随 IRR 路径一起退役）
-- `examples/` 中的模组名/图标版权属原作者，不在 MIT 范围内
+- **导出器 meowarchive 是自研 MIT**，发布在[独立仓库](https://github.com/zgxhzhr/meowarchive)，不在本仓库 release；
+  meowarchive 保持 MIT（独立的可分发二进制），本仓库的文档与脚本为 CC BY-NC-SA 4.0
+- 本仓库 release 只放本仓库许可下的产物：流水线包（world mod 已随 IRR 路径一起退役）
+- `examples/` 中的模组名/图标版权属原作者，不在本仓库许可范围内
 
 完整边界见 [THIRD-PARTY.md](THIRD-PARTY.md)。
