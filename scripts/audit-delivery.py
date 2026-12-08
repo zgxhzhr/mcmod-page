@@ -323,8 +323,8 @@ def audit_items(path):
                               f"（rules/04：无图标条目两个都勾）")
         _is_abstract_row = not (it.get("regname") or "").strip()
         if (_is_entity and _has32 and not _is_abstract_row):
-            warns.append(f"[{name}] 实体页带小图标——新交付按 rules/04 应去掉 icon32 并写 "
-                         f"deleteSmallIcon=false（历史交付不回改，此条不阻断）")
+            blocks.append(f"[{name}] 实体页带小图标——实体一律不要小图标："
+                          f"icon32 留空，deleteSmallIcon 显式写 false（rules/04）")
         if (_is_entity and not _has32 and not _is_abstract_row
                 and "deleteSmallIcon" not in it):
             warns.append(f"[{name}] 实体没有小图标却没写 deleteSmallIcon——"
