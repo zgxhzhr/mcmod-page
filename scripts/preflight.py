@@ -94,6 +94,23 @@ def rule_path(name: str) -> Path | None:
     return None
 
 
+def section_heading(p: Path, sec: str) -> str | None:
+    """返回 §num 那一行标题的完整文字（去掉 # 号），找不到返回 None。"""
+    num = sec.lstrip("§").strip()
+    txt = p.read_text(encoding="utf-8", errors="replace")
+    m = re.search(rf"^#{{2,6}}\s*(?:§)?{re.escape(num)}\b[^\n]*", txt, re.M)
+    return m.group(0) if m else None
+
+
+def section_title_ok(p: Path, sec: str, title: str) -> bool:
+    """声明里写的小节标题，必须真的是该文件的这一节标题（子串匹配，忽略空白）。"""
+    head = section_heading(p, sec)
+    if not head:
+        return False
+    norm = lambda s: re.sub(r"\s+", "", s)
+    return norm(title) in norm(head)
+
+
 def section_exists(p: Path, sec: str) -> bool:
     """§6.10.3 这种编号是否真实出现在文件标题里（也接受 6.10.3 无 §）。"""
     num = sec.lstrip("§").strip()
@@ -146,8 +163,12 @@ def main() -> int:
 
     if a.print_sha:
         for p in sorted(RULES.glob("*.md")):
-            heads = re.findall(r"^#{2,6}\s*(§?[\d.]+)", p.read_text(encoding="utf-8", errors="replace"), re.M)
-            print(f"{p.name}  [{sha8(p)}]  条款: {', '.join('§' + h.lstrip('§') for h in heads[:8])}")
+            txt = p.read_text(encoding="utf-8", errors="replace")
+            heads = re.findall(r"^#{2,6}\s*(§?[\d.]+)\s*([^\n]*)", txt, re.M)
+            print(f"{p.name}  [{sha8(p)}]")
+            for num, title in heads[:10]:
+                num = num.lstrip("§")
+                print(f"    §{num} {title.strip()[:46]}")
         return 0
 
     d = Path(a.dir)
@@ -184,11 +205,13 @@ def main() -> int:
             need = REQUIRED_READS[a.type]
             covered = []
             for line in decl:
-                m = re.match(r"(rules/[^\s\[]+\.md)\s*(?:§?([\d.]+))?\s*(?:\[([0-9a-f]{8})\])?", line)
+                m = re.match(
+                    r"(rules/[^\s\[]+\.md)\s*(?:§?([\d.]+))?\s*(.*?)\s*(?:\[([0-9a-f]{8})\])?\s*$",
+                    line)
                 if not m:
-                    blocks.append(f"声明行格式不对：{line}（要 `- rules/xx.md §1.2 [sha8]`）")
+                    blocks.append(f"声明行格式不对：{line}（要 `- rules/xx.md §1.2 小节标题 [sha8]`）")
                     continue
-                rel, sec, got = m.group(1), m.group(2), m.group(3)
+                rel, sec, title, got = m.group(1), m.group(2), (m.group(3) or "").strip(), m.group(4)
                 p = rule_path(rel)
                 if not p:
                     blocks.append(f"声明引用了不存在的规则文件：{rel}")
@@ -199,8 +222,17 @@ def main() -> int:
                     blocks.append(f"{p.name} 缺指纹 —— 跑 `--print-sha` 拿当前 sha8 补上")
                 elif got != real:
                     blocks.append(f"{p.name} 指纹不符：声明 {got} ≠ 实际 {real}（文件被改过，或抄的是旧版）")
-                if sec and not section_exists(p, sec):
+                if not sec:
+                    blocks.append(f"{p.name} 没写条款号 —— 声明要指到具体小节")
+                elif not section_exists(p, sec):
                     blocks.append(f"{p.name} 里没有 §{sec} —— 条款号是编的")
+                elif not title:
+                    blocks.append(f"{p.name} §{sec} 没写小节标题 —— 只抄编号和指纹不算读过，"
+                                  f"要写出该节标题（`--print-sha` 会打印标题）")
+                elif not section_title_ok(p, sec, title):
+                    head = section_heading(p, sec) or ""
+                    blocks.append(f"{p.name} §{sec} 的小节标题对不上：声明「{title[:28]}」"
+                                  f"≠ 实际「{head.lstrip('#').strip()[:28]}」")
             miss = [Path(r).name for r in need if Path(r).name not in covered]
             if miss:
                 blocks.append("声明漏了必读块：" + "、".join(miss))
