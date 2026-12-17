@@ -1,25 +1,3 @@
-mcmod-page（MC百科页面编写技能）及其配套脚本与文档
-
-Copyright (c) 2026 zgxhzhr
-
-本作品采用「知识共享 署名-非商业性使用-相同方式共享 4.0 国际」
-（Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International，CC BY-NC-SA 4.0）许可协议。
-
-  许可全文：https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.zh-Hans
-  协议摘要：https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-Hans
-
-要点：
-  署名（BY）      —— 使用时须注明来源与作者
-  非商业（NC）    —— 不得用于商业目的
-  相同方式（SA）  —— 修改后的作品须以同样的协议发布
-
-本许可仅覆盖本仓库自身的代码与文档。仓库中引用的第三方组件、模组名称与图标
-版权归各自作者所有，不在本许可范围内；详见 THIRD-PARTY.md。
-
-以下为 CC BY-NC-SA 4.0 完整法律文本。
-
-=======================================================================
-
 Attribution-NonCommercial-ShareAlike 4.0 International
 
 =======================================================================
