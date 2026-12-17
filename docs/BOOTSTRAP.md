@@ -247,7 +247,7 @@ python scripts\mcauto\build_agent.py
 - `zgxhzhr/IconRenderer` → release `fabric-all-mcauto`（GPL-3.0，同上）
 
 原因：这两个上游分别是 LGPL-3.0 / GPL-3.0，二进制要和许可全文、源码声明一起发；
-而本仓库是 MIT，混在一起会让 MIT 声明失效（聚合可以，合并不行）。
+而本仓库是 CC BY-NC-SA 4.0，混在一起会让相应的许可声明失效（聚合可以，合并不行）。
 **fork 的 release 只放我们自己的构建**，上游 jar 不放、也不合并上游分支
 （只 cherry-pick，见各仓库 `FORK.md`）。
 

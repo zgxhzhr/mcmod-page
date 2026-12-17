@@ -6,7 +6,8 @@
 
 - 仓库许可证由 MIT 更换为 **Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International**（署名—非商业性使用—相同方式共享 4.0 国际）。
 - `LICENSE` 为 CC 官方英文原文；`SKILL.md` 的 `license` 字段同步为 `CC-BY-NC-SA-4.0`。
-- 注意：NC 条款意味着他人不得将本仓库内容用于商业目的；SA 要求衍生作品以同样协议发布。独立仓库的 meowarchive 仍为 MIT。
+- 注意：NC 条款意味着他人不得将本仓库内容用于商业目的；SA 要求衍生作品以同样协议发布。
+- 独立仓库的导出工具 meowarchive 采用 MPL-2.0。
 
 ## 二、本地规则发现
 

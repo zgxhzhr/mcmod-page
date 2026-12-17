@@ -78,7 +78,7 @@ python doctor.py          # 环境 / 启动器 / 工具 jar / 网络 四类逐�
 
 ### 支持矩阵（全部实测）
 
-导出工具是**自研的 meowarchive（喵呜档案导出机，MIT）**，覆盖 **25 个 MC 版本 / 77 个 jar**，
+导出工具是**自研的 meowarchive（喵呜档案导出机，MPL-2.0）**，覆盖 **25 个 MC 版本 / 77 个 jar**，
 发布在 [zgxhzhr/meowarchive](https://github.com/zgxhzhr/meowarchive)（每个 MC 版本一个 tag）。
 jar 名唯一规律：`meowarchive-<loader>-<MC版本>-<工具版本>.jar`。
 
@@ -268,8 +268,8 @@ git -c http.proxy= -c https.proxy= push origin main
 - **GPL/LGPL 二进制只发在各自 fork 的 release 里**，不在本仓库：
   - [LetMeSeeSee · mcauto-1.0.8](https://github.com/zgxhzhr/LetMeSeeSee/releases/tag/mcauto-1.0.8)
   - [IconRenderer · fabric-all-mcauto](https://github.com/zgxhzhr/IconRenderer/releases/tag/fabric-all-mcauto)
-- **导出器 meowarchive 是自研 MIT**，发布在[独立仓库](https://github.com/zgxhzhr/meowarchive)，不在本仓库 release；
-  meowarchive 保持 MIT（独立的可分发二进制），本仓库的文档与脚本为 CC BY-NC-SA 4.0
+- **导出器 meowarchive 是自研 MPL-2.0**，发布在[独立仓库](https://github.com/zgxhzhr/meowarchive)，不在本仓库 release；
+  meowarchive 采用 MPL-2.0（独立的可分发二进制），本仓库的文档与脚本为 CC BY-NC-SA 4.0
 - 本仓库 release 只放本仓库许可下的产物：流水线包（world mod 已随 IRR 路径一起退役）
 - `examples/` 中的模组名/图标版权属原作者，不在本仓库许可范围内
 

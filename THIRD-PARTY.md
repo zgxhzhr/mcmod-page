@@ -43,11 +43,11 @@
 | `mcauto-world-1.16.5.jar` / `-1.12.2.jar` / `-1.7.10.jar` | CC BY-NC-SA 4.0（我们的原创 mod） | 同上 |
 | `let_me_see_see-*.jar` | LGPL-3.0 | `zgxhzhr/LetMeSeeSee` release |
 | `IconRenderer-Fabric-*-mcauto.jar` | GPL-3.0 | `zgxhzhr/IconRenderer` release |
-| `meowarchive-<loader>-<MC版本>-<ver>.jar`（2026-11-24 起，25 个版本） | **MIT** | [zgxhzhr/meowarchive](https://github.com/zgxhzhr/meowarchive) 的 release（独立仓库，独立版本线） |
+| `meowarchive-<loader>-<MC版本>-<ver>.jar`（2026-11-24 起，25 个版本） | **MPL-2.0** | [zgxhzhr/meowarchive](https://github.com/zgxhzhr/meowarchive) 的 release（独立仓库，独立版本线） |
 | ~~`irr-1.7.10-mob-patch.jar`~~ / ~~`mcauto-world-1.7.10-mob.jar`~~ | 已退役（2026-11-24） | 已从本仓库删除；被 meowarchive 替代 |
 
 我们的三个 world mod 只 `import` Forge 的 API 类，**jar 内不含 Forge 代码**，
-因此可以作为独立作品以 MIT 发布。
+因此可以作为独立作品以 CC BY-NC-SA 4.0 发布。
 
 **2026-11-17 修正**：此前 release 曾把 `tools/exporter/` 的上游二进制
 （IRR 全系、IconRenderer、LetMeSeeSee 1.0.7）随 toolchain zip 一起分发——
