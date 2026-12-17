@@ -226,7 +226,7 @@ def ensure_vanilla(vid: str) -> tuple[Path, Path | None]:
     """确保原版版本 json 与客户端 jar 在缓存里；返回 (json, jar)。
 
     为什么要这个：Fabric installer 生成的版本 json 带 inheritsFrom=<原版>，
-    而用户机器上可能只装了 Forge/NeoForge 的扁平版本，没有原版目录。
+    而本机上可能只装了 Forge/NeoForge 的扁平版本，没有原版目录。
     这里从 Mojang 拉一份放到**我们自己的缓存**，不往 PCL 的 .minecraft 里写东西。
     """
     import urllib.request

@@ -123,7 +123,7 @@ def main() -> int:
     for i, im in enumerate(re.findall(r"<img[^>]*>", t), 1):
         miss = [a for a in ("src", "title", "alt", "width", "height", "_src")
                 if f"{a}=" not in im]
-        # width/height 属于「原图尺寸」，不知道就不能编（2026-12-01 用户要求）
+        # width/height 属于「原图尺寸」，不知道就不能编（2026-12-01 编辑要求）
         hard = [a for a in miss if a not in ("width", "height")]
         soft = [a for a in miss if a in ("width", "height")]
         if hard:

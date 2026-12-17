@@ -200,7 +200,7 @@
   function qm(k) { return document.querySelector('[data-multi-id="' + k + '"]'); }
 
   // 扩展字段解析：站上 data-multi-id 可能挂在**容器 div** 上（不是 input 本身），
-  // 直接 setVal 容器 = 静默无效（2026-11-17 用户实测：同页 maxstack/regname 能填，
+  // 直接 setVal 容器 = 静默无效（2026-11-17 编辑实测：同页 maxstack/regname 能填，
   // damage(最大耐久)/oredict(矿物词典) 填不上 → 容器结构）。统一走 resolveInput。
   function innerInput(el) {
     if (!el) return null;
@@ -1045,7 +1045,7 @@
     return null;
   }
 
-  /** 确认按钮：新增页是「确定提交」，编辑页实测是「编辑资料」（用户组免验证码弹窗）。
+  /** 确认按钮：新增页是「确定提交」，编辑页实测是「编辑资料」（权限组免验证码弹窗）。
    *  优先在弹窗容器里找，词表覆盖两种页面。 */
   function findConfirmAny() {
     const WORDS = ['确定提交', '编辑资料', '确认提交', '确定', '确认', '提交'];
@@ -1733,7 +1733,7 @@
 
     /** 点撤回确认。返回：'confirmed'（点了确认且弹窗消失）| 'stuck'（弹窗在但没点掉）
      *  | 'nodialog'（窗口期内压根没出现弹窗——站点常把撤回做成瞬时完成）
-     *  2026-11-17 用户实测：撤回太快，弹窗一闪就没，旧逻辑等不到 → 全部误判失败。 */
+     *  2026-11-17 编辑实测：撤回太快，弹窗一闪就没，旧逻辑等不到 → 全部误判失败。 */
     async function clickRetireConfirm(maxMs) {
       const t0 = Date.now();
       const limit = maxMs || 1200;

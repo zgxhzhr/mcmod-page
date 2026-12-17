@@ -29,7 +29,7 @@ from itertools import combinations
 # ── 交付规范 ────────────────────────────────────────────────────────
 # 与 rules/04 §6.5、rules/05 §6.6 和历史交付（857 条）一致：
 #   · 没有 kind 字段
-#   · remark 选填（用户可能要求不填）
+#   · remark 选填（可能要求不填）
 #   · 图标裸 base64（不加 data: 前缀）
 FIELD_ORDER = ["id", "name", "ename", "regname", "category", "type",
                "maxstack", "damage", "durability", "html", "icon32", "icon128",
@@ -49,7 +49,7 @@ BLACKLIST = [
 
 # 附言里不许出现的取证手段词（只写数据来源，不写怎么查到的）
 # 「回复/恢复」：只在康复语境判错，答复语境的「回复」放行
-# （审核附言 2026-11-16「此外：回复→恢复~」；用户明确要求不要误伤正常用法）
+# （审核附言 2026-11-16「此外：回复→恢复~」；编辑明确要求不要误伤正常用法）
 _HF_REPLY = re.compile(r"^\s*(?:消息|玩家|评论|提问|问题|邮件|他人|对方|一下|框|栏|内容|签名)")
 _HF_HEAL_NEXT = re.compile(r"^\s*(?:[0-9０-９]|\[icon:|点|格|颗|生命|血量|饥饿|饱食|饱和度|护甲|盔甲|韧性|体力|魔法|耐久|法力)")
 _HF_HEAL_PREV = re.compile(r"(?:可|能|会|每秒|每\s*[0-9]+\s*秒|食用后|饮用后|使用后|治疗后|击杀后|杀死后)\s*$")
@@ -71,7 +71,7 @@ def huifu_hits(text: str):
 # 状态效果等级必须用罗马数字（审核附言 2026-11-16：状态效果使用罗马数字而非阿拉伯数字）
 _EFF = ("速度|缓慢|急迫|挖掘疲劳|力量|瞬间治疗|瞬间伤害|跳跃提升|反胃|生命恢复|抗性提升|失明|夜视|"
         "饥饿|虚弱|中毒|凋零|生命提升|伤害吸收|饱和|发光|漂浮|好运|霉运|不祥之兆|黑暗|渗透|冰冻|缓降")
-# 等级 ≤10 用罗马数字；>10 仍用阿拉伯数字（用户口径 2026-11-16）
+# 等级 ≤10 用罗马数字；>10 仍用阿拉伯数字（编辑口径 2026-11-16）
 _EFF_LVL = re.compile(r"(?<![攻击移挖飞弹])(" + _EFF + r")\s*((?:[1-9]|10))(?![\d.])(?!\s*(?:秒|分钟|分|小时|tick|点|格|颗|%))")
 
 
@@ -103,7 +103,7 @@ def audit_items(path):
     if not isinstance(data, list) or not data:
         blocks.append("JSON 不是非空数组")
 
-    # 刷怪蛋父资料只写一句（用户口径 2026-11-27）
+    # 刷怪蛋父资料只写一句（编辑口径 2026-11-27）
     _egg_children = [it for it in data
                      if isinstance(it, dict) and not (it.get("regname") or "")
                      and (it.get("category") or "") == "刷怪蛋"]
@@ -184,7 +184,7 @@ def audit_items(path):
                 blocks.append(f"[{name}] 正文写了耐久数值（{_m.group(0)}）但 durability 字段为空——"
                               f"耐久是站点字段，应填 JSON 的 durability，正文不重复")
 
-        # 资料页不加 [ban:title_menu]（用户口径 2026-11-27）
+        # 资料页不加 [ban:title_menu]（编辑口径 2026-11-27）
         _hb = it.get("html") or ""
         if "ban:title_menu" in _hb or "mark:title_menu" in _hb:
             blocks.append(f"[{name}] 资料页出现 title_menu 标记——资料页需要分标题，目录要留着；"
@@ -348,7 +348,7 @@ def audit_items(path):
             warns.append(f"[{name}] 正文出现实现层用词「{_impl[0]}」——确认这是玩家可见的信息，"
                          f"否则删掉（rules/02「实现层描述不进正文」）")
 
-        # 正文里的泛称与代码参数（2026-12-02 用户纠正）
+        # 正文里的泛称与代码参数（2026-12-02 编辑纠正）
         _h = it.get("html") or ""
         _vague = re.findall(r"(正确工具|特定工具)", _h)
         if _vague:
@@ -387,7 +387,7 @@ def audit_items(path):
             blocks.append(f"[{name}] 附言里有括号注释 {_paren[0]} —— 名称来源直接写"
                           f"「名称取自 en_us.json」，不要括注语言文件有没有（rules/02 §6.2.3）")
 
-        # 表格里的图标类数值必须用 [icon:]（2026-11-30 用户指出：护甲值写了裸数字）
+        # 表格里的图标类数值必须用 [icon:]（2026-11-30 编辑指出：护甲值写了裸数字）
         _ICON_STAT = re.compile(r"生命|血量|护甲|盔甲|韧性|饥饿|饱食|饱和度")
         for _tbl in re.findall(r"<table.*?</table>", h, re.S):
             _heads = [re.sub(r"<[^>]+>", "", x).strip()
@@ -425,7 +425,7 @@ def audit_items(path):
             if it.get("deleteSmallIcon") is not False:
                 warns.append(f"[{name}] 只给了大图标（icon32 为空）且未显式写 deleteSmallIcon=false"
                              f"——默认会勾「删除小图标」，确认是有意的")
-        # BUFF/DEBUFF 的大小图标都要（2026-11-30 用户指出：效果页只剩一个图标）
+        # BUFF/DEBUFF 的大小图标都要（2026-11-30 编辑指出：效果页只剩一个图标）
         if (it.get("type") or "") in ("BUFF/DEBUFF", "BUFF", "DEBUFF") \
                 and it.get("icon128") and not it.get("icon32"):
             blocks.append(f"[{name}] 效果页只有大图标——导出里 effects 的字段是 Icon/IconSmall，"

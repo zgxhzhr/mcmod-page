@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 r"""regen-previews.py —— 交付目录的 preview.html 样式统一检查 / 重生成。
 
-基准样式：`E:\Mod\百科-语料\交付\30281\preview.html`（用户口径 2026-11-27）。
+基准样式：`E:\Mod\百科-语料\交付\30281\preview.html`（编辑口径 2026-11-27）。
 判定方式：取每个 preview.html 的 <style> 块做 sha256 前 8 位，
 与基准一致即视为同一模板（卡片式，make-preview.py 生成）。
 
