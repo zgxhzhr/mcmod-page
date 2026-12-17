@@ -13,3 +13,6 @@ tools/exporter/*.jar
 # 本地维护文档与旧版备份，不入库
 MAINTAINING.md
 SKILL.md.bak-*
+
+# 发布包与历史发布说明只放本地，不随源码仓库分发
+dist/

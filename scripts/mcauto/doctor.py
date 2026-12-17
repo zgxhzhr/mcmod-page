@@ -94,53 +94,35 @@ def check_launcher():
                   for v in vers)
         add("启动器", f"版本 {mc}", OK if hit else BAD,
             "已装" if hit else "未找到匹配的版本目录",
-            "用 PCL 装该版本（1.7.10 需手工拼版本，见 docs/BOOTSTRAP.md §4）" if not hit else "")
+            "用 PCL 装该版本（缺少的版本目录需要自行补齐）" if not hit else "")
 
 
-# ── 工具 jar（站方工具，自备） ────────────────────────
+# ── 工具 jar（导出器：meowarchive） ─────────────────────
 def check_tools():
-    found = {}
+    found = set()
     jars = []
     for d in [C.mods_cache(), *C.tool_dirs()]:
         if d.exists():
             jars.extend(d.rglob("*.jar"))
     for key, path in (C.CFG.get("tool_jars") or {}).items():
         p = Path(path) if path else None
-        if p and p.exists():
-            found[key] = str(p)
+        if p and p.exists() and "meowarchive" in p.name.lower():
+            found.add(str(p))
     for jar in jars:
-            n = jar.name.lower()
-            if "letmesee" in n or "let_me_see_see" in n:
-                found["LMS"] = str(jar)
-            elif "irr" in n and "1.7.10" in n:
-                found["IRR 1.7.10"] = str(jar)
-            elif "irr" in n and "1.12.2" in n:
-                found["IRR 1.12.2"] = str(jar)
-            elif "irr" in n and ("1.16" in n or "1.16.x" in n):
-                found["IRR 1.16.x"] = str(jar)
-            elif "iconrenderer" in n and "forge" in n and "1.20.1" in n:
-                found["IconRenderer-Forge 1.20.1"] = str(jar)
-            elif "iconrenderer" in n and "forge" in n and "1.19.2" in n:
-                found["IconRenderer-Forge 1.19.2"] = str(jar)
+        if jar.name.lower().startswith("meowarchive-"):
+            found.add(str(jar))
 
-    need = {
-        "LMS": ("1.21.1 NeoForge 导出", "我们的 fork 构建产物；或 CurseForge 上游"),
-        "IRR 1.16.x": ("1.16.5 Forge 导出", "CurseForge: Item Render Rebirth 1.16.x"),
-        "IRR 1.12.2": ("1.12.2 Forge 导出", "CurseForge: IRR 1.12.2"),
-        "IRR 1.7.10": ("1.7.10 Forge 导出", "CurseForge: IRR 1.7.10"),
-        "IconRenderer-Forge 1.20.1": ("1.20.1 Forge 导出", "CurseForge: IconRenderer-Forge"),
-        "IconRenderer-Forge 1.19.2": ("1.19.2 Forge 导出", "CurseForge: IconRenderer-Forge"),
-    }
-    for k, (why, where) in need.items():
-        if k in found:
-            add("工具 jar", k, OK, found[k])
-        else:
-            add("工具 jar", k, BAD, f"缺（{why}）", f"放进 {cache} 或 config.json 的 tool_jars：{where}")
-
-    # 我们自己的 fork 产物（release 里带）
-    for k, why in (("LMS fork", "1.21.1"), ("IconRenderer Fabric fork", "Fabric 各版本")):
-        add("工具 jar", k, WARN if k not in found else OK,
-            "自编产物（release 资产里有）", f"对应 {why}")
+    found = sorted(found)
+    if not found:
+        add("工具 jar", "meowarchive", BAD,
+            "未找到 meowarchive-<loader>-<MC版本>-<版本>.jar",
+            "从 zgxhzhr/meowarchive 的 release 下载对应 MC 版本与加载器的 jar，"
+            "放进 config.json 的 tool_jars 或 tool_dirs")
+        return
+    for f in found[:6]:
+        add("工具 jar", Path(f).name, OK, f)
+    if len(found) > 6:
+        add("工具 jar", f"另有 {len(found) - 6} 个 meowarchive jar", OK, "")
 
 
 # ── 网络 ─────────────────────────────────────────────

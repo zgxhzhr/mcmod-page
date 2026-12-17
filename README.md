@@ -73,44 +73,31 @@ python doctor.py          # 环境 / 启动器 / 工具 jar / 网络 四类逐�
 ```
 
 路径统一在 `scripts/mcauto/config.json`（或用 `MCAUTO_CONFIG` 指别的文件）。
-完整装配顺序、每层验收命令、以及**我们重编/新增 jar 的清单与构建命令**见
-[docs/BOOTSTRAP.md](docs/BOOTSTRAP.md)。
 
-### 支持矩阵（全部实测）
+### 支持矩阵
 
-导出工具是**自研的 meowarchive（喵呜档案导出机，MPL-2.0）**，覆盖 **25 个 MC 版本 / 77 个 jar**，
-发布在 [zgxhzhr/meowarchive](https://github.com/zgxhzhr/meowarchive)（每个 MC 版本一个 tag）。
-jar 名唯一规律：`meowarchive-<loader>-<MC版本>-<工具版本>.jar`。
+导出工具是**自研的 meowarchive（喵呜档案导出机，MPL-2.0）**，发布在
+[zgxhzhr/meowarchive](https://github.com/zgxhzhr/meowarchive)。
 
-| MC | 加载器 | 该版本最新 |
-|---|---|---|
-| 1.7.10 / 1.8.9 / 1.12.2 / 1.13.2 | forge | 1.0.0 |
-| 1.14.4 / 1.15.2 / 1.17.1 / 1.18.2 | fabric + forge | 1.0.0 / 1.0.1 |
-| 1.16.5 / 1.19.2 / 1.19.3 / 1.19.4 / 1.20.1 | fabric + forge | 1.0.1 |
-| 1.20.2 / 1.20.4 / 1.20.6 | fabric + forge + neoforge | 1.0.1 |
-| **1.21.1** | **fabric + neoforge** | **1.3.2**（唯一迭代到 1.3.x） |
-| 1.21.2 | fabric + neoforge | 1.0.2 |
-| 1.21.4 / 1.21.5 / 1.21.8 / 1.21.10 / 1.21.11 | fabric + forge + neoforge | 1.0.0 |
-| 26.1.2 / 26.2 / 26.3 | fabric + neoforge | 1.0.0 |
+- 覆盖 Minecraft **1.7.10 到 26.4**；
+- 每个 MC 版本可用的加载器与对应 jar，以 meowarchive **最新 release 的资产清单**为准；
+- 资产名形如 `meowarchive-<loader>-<MC版本>-<工具版本>.jar`；
+- 全版本 release 与单版本 tag（`v<MC版本>-<工具版本>`）并存，旧版本仍按单版本 tag 发布。
 
-> 各版本号就是该 MC 版本自己的最新版，不是半成品。
 > **2026-11-24 起旧的第三方导出器（IRR / IconRenderer / LMS）全部退休**——它们的许可不允许随本仓库分发，
 > 而 meowarchive 已经覆盖这些版本。历史用法与许可边界见 [THIRD-PARTY.md](THIRD-PARTY.md)。
 
 ### 一条命令
 
-meowarchive 自带自动导出钩子：进世界后自动跑一次，导完自动关客户端，**不用点 GUI**。
+用技能自带的 `scripts/run-export-job.py`，通过 job 文件启动导出：
 
-```python
-import launcher  # scripts/mcauto/launcher.py
-
-argv = launcher.build(
-    MC, "1.21.1-NeoForge_21.1.255", GAME, "mcauto", launcher.find_java(VER),
-    ["-Dmeowarchive.autoNamespace=<modid>", "-Dmeowarchive.autoExit=true"],
-    854, 480, None, None,
-)
-argv += ["--quickPlaySingleplayer", "<存档名>"]
+```powershell
+python scripts/run-export-job.py --version <PCL 版本名> ^
+    --jar <meowarchive.jar> --jar <目标模组.jar> --namespace <modid> --loader <fabric|forge|neoforge>
 ```
+
+它负责写入 job 文件与 `options.txt`、启动客户端、追踪 `events.jsonl` 与心跳、按退出码和 `status.json` 归因，
+失败时换输出目录重试。job 契约与字段说明见 meowarchive 仓库的 `EXTERNAL_SUPERVISOR.md`，以及 `rules/07 §5.8`。
 
 目标模组的**硬依赖要一起放进 `mods/`**（缺前置时客户端会直接卡在
 「1 error has occurred」的加载错误页，不会进世界）。
@@ -122,18 +109,24 @@ argv += ["--quickPlaySingleplayer", "<存档名>"]
 ```
 <game>/meowarchive-export/
 ├ status.json                                导出状态（DONE / 失败与可疑计数）
-├ failures.txt                               失败/无可视图/可疑明细，无异常时不生成
+├ failures.txt                               失败/无可见模型/可疑明细，无异常时不生成
+├ animated-report.txt                        动图判定明细
 └ <ns>/
-    ├ <ns>_items.json                        JSONL，LMS 字段
-    ├ <ns>_entities.json                     JSONL，LMS 字段
-    ├ <ns>_effects.json                      JSONL，本项目扩展（BUFF / DEBUFF）
-    ├ <ns>_all.json                          合并并附加 kind（只给本地读，不交站方）
+    ├ <ns>_items.json                        JSONL，物品与方块物品
+    ├ <ns>_entities.json                     JSONL
+    ├ <ns>_effects.json                      JSON 数组（BUFF / DEBUFF）
+    ├ <ns>_fluids.json                       JSONL，流体与变体
+    ├ <ns>_recipes.json                      JSONL，配方（仅配方导出）
+    ├ <ns>_guis.json                         配方 GUI 底图与变体（仅配方导出）
+    ├ <ns>_all.json                          可选的合并文件，默认关闭
     ├ preview.html                           单文件预览页，图标内嵌
-    └ icons/<path>_32.png、_128.png
+    ├ <ns>_recipes_preview.html              配方预览页（仅配方导出）
+    ├ icons/<path>_32.png、_128.png
+    └ guis/…                                 配方底图与动图（仅配方导出）
 ```
 
 读产物统一走 `scripts/meowarchive_io.py`：它抹平 items `englishName`（小写 e）与
-entities `Englishname`（大写 E）的差异，优先读 `_all.json`，没有就回落三个分文件。
+entities `Englishname`（大写 E）的差异；优先读可选的 `_all.json`，没有就回落分文件。
 
 **不做任何格式转换** —— 工具输出什么就交什么，站方直接吃。
 
