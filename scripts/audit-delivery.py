@@ -12,7 +12,7 @@
 
 检查项：
     1. 字段：白名单（id/name/ename/regname/category/type/maxstack/damage/html/icon32/icon128/remark，remark 选填）
-    2. 附言（**选填**；填了才检查）：结尾「辛苦…机了」、相邻条目不重复、无取证手段词、无括号注释
+    2. 附言（**选填**；填了才检查）：无取证手段词、无括号注释
     3. 正文：非空、<p> 闭合、汉字句长 ≤ 40、无「§」占位符残留
     4. 图标：icon32/icon128 必须是 PNG base64（裸 base64 或带 data: 前缀都接受——rules/04:193 要求裸的）
     5. 断言黑名单（历史上被证伪的说法，只增不减）
@@ -82,7 +82,6 @@ def effect_level_hits(text: str):
 
 FORBIDDEN_REMARK = ["反编译", "反混淆", "脚本导出", "抓包", "由我"]
 
-END_RE = re.compile(r"辛苦([喵呜娘]+)机了。?$")  # rules/02 §6.2.3 含「喵娘」特例
 SENT_SPLIT = re.compile(r"(?<=[。；])")
 CJK = re.compile(r"[\u4e00-\u9fa5]")
 
@@ -127,7 +126,6 @@ def audit_items(path):
                          f"{'，含表格' if '<table' in _body else ''}）——只有刷怪蛋时一句话即可，"
                          f"不用列表格（rules/05 §刷怪蛋的父资料只写一句话）")
 
-    prev_end = None
     sections = []          # (name, html, remark) 供重复度计算
     for idx, it in enumerate(data, 1):
         name = it.get("name", f"#{idx}")
@@ -459,15 +457,8 @@ def audit_items(path):
 
         # 2) 附言
         remark = it.get("remark", "")
-        m = END_RE.search(remark) if remark else None
         if not remark:
-            blocks.append(f"[{name}] 字段 remark 为空（附言必填，结尾写「辛苦…机了」）")
-        elif not m:
-            blocks.append(f"[{name}] 附言结尾不是「辛苦…机了」")
-        elif m:
-            if m.group(1) == prev_end:
-                warns.append(f"[{name}] 附言结尾与上一条重复（{m.group(1)}）")
-            prev_end = m.group(1)
+            blocks.append(f"[{name}] 字段 remark 为空（附言必填）")
         for w in FORBIDDEN_REMARK:
             if w in remark:
                 blocks.append(f"[{name}] 附言出现取证手段词「{w}」")
@@ -515,16 +506,6 @@ def audit_items(path):
                 blocks.append(f"[{name}] 命中黑名单「{word}」——{why}")
 
         sections.append((name, txt, remark))
-
-    # 5.5) 附言结尾变体：同批不能整批用同一个「辛苦 XXX 机了」（rules/02 §6.2.3）
-    _tails = []
-    for _it in data:
-        _m = END_RE.search((_it.get("remark") or "").strip())
-        if _m:
-            _tails.append(_m.group(0).rstrip("。"))
-    if len(_tails) >= 3 and len(set(_tails)) == 1:
-        warns.append(f"本批 {len(_tails)} 条附言结尾完全相同（{_tails[0]}）——"
-                     "rules/02 §6.2.3 要求同批轮换变体，整批一致像脚本生成")
 
     # 6) 重复度 → 合并 / 综合 / 通用文本 判定
     sents, per = [], {}

@@ -18,11 +18,13 @@ RULES = Path(__file__).resolve().parent.parent / "rules"
 ROOT = Path(sys.argv[1] if len(sys.argv) > 1
             else os.environ.get("MCMOD_DELIVERY_ROOT", r"E:\Mod\百科-语料\交付"))
 
-PAT = re.compile(r"rules/([\w\-]+\.md) (§[\d.]+)\s*\[([0-9a-f]{8})\]")
+# 声明行允许在 §号 与 [sha] 之间带小节标题，刷指纹时必须保留标题原样
+PAT = re.compile(r"((rules/([\w\-]+\.md) (§[\d.]+)[^\[\n]*))\[([0-9a-f]{8})\]")
 
 
 def main() -> int:
-    shas = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()[:8]
+    # 与 preflight.py 的 sha8 保持一致：先统一换行再算，避免 Windows 检出 CRLF 时指纹对不上
+    shas = {p.name: hashlib.sha256(p.read_bytes().replace(b"\r\n", b"\n")).hexdigest()[:8]
             for p in RULES.glob("*.md")}
     if not RULES.exists():
         print(f"✗ 规则目录不存在：{RULES}")
@@ -31,12 +33,12 @@ def main() -> int:
     for readme in sorted(ROOT.glob("*/README.md")):
         total += 1
         text = readme.read_text(encoding="utf-8")
-        stale = [(m.group(1), m.group(3), shas.get(m.group(1), m.group(3)))
-                 for m in PAT.finditer(text) if shas.get(m.group(1)) not in (None, m.group(3))]
+        stale = [(m.group(3), m.group(5), shas.get(m.group(3), m.group(5)))
+                 for m in PAT.finditer(text) if shas.get(m.group(3)) not in (None, m.group(5))]
         if not stale:
             continue
-        new = PAT.sub(lambda m: f"rules/{m.group(1)} {m.group(2)} "
-                                f"[{shas.get(m.group(1), m.group(3))}]", text)
+        new = PAT.sub(lambda m: m.group(1) +
+                                f"[{shas.get(m.group(3), m.group(5))}]", text)
         readme.write_text(new, encoding="utf-8")
         changed += 1
         pairs = "、".join(f"{n} {o}→{v}" for n, o, v in stale)
