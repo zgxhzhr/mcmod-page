@@ -28,8 +28,8 @@
 
 | 组件 | 许可 | 说明 |
 |---|---|---|
-| Minecraft / Forge / Fabric / NeoForge | Mojang / 各自上游 | 自行安装 |
-| Fabric API | Apache-2.0 | 导出时作为运行前置，由自行安装 |
+| Minecraft / Forge / Fabric / NeoForge | Mojang / 各自上游 | 用户自行安装 |
+| Fabric API | Apache-2.0 | 导出时作为运行前置，由用户自行安装 |
 
 ## 四、例外：`examples/` 里的第三方内容
 
