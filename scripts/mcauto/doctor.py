@@ -159,20 +159,14 @@ def capability_layers() -> list[tuple[str, str, str]]:
         ("L1 能起客户端到标题界面",
          OK if (j8 and (mc / "versions").exists()) else BAD,
          "需要 JDK + 至少一个版本目录"),
-        ("L2 能进世界（quickPlay / 服务端 / mod）",
+        ("L2 能进世界",
          OK if ok("启动器", "版本 1.20.1") or ok("启动器", "版本 1.19.2") else WARN,
-         "1.20+ 靠 --quickPlaySingleplayer；1.19.2 及更早靠本地服务端；1.16.5 及更早靠 mod"),
-        ("L3 能触发导出拿到 json",
-         OK if [r for r in rows if r["layer"] == "工具 jar" and r["status"] == OK] else BAD,
-         "需要对应版本的导出工具 jar"),
+         "由 job 的 world 字段与 meowarchive 自动处理"),
+        ("L3 能找到 meowarchive jar",
+         OK if ok("工具 jar", "meowarchive") else BAD,
+         "从 meowarchive release 下载对应 MC 版本与加载器的 jar"),
         ("L4 图标正确",
          WARN, "只能人工抽看（脚本能出图，判断不了像不像）"),
-        ("L5 依赖自动补齐（autodeps）",
-         OK if ok("网络", "Modrinth") else WARN,
-         "需要能访问 Modrinth（或本地已有全部前置）"),
-        ("L6 批量编排（batch）",
-         OK if (mc / "versions").exists() else WARN,
-         "L1~L3 全绿之后才有意义"),
     ]
 
 
@@ -210,7 +204,7 @@ def main() -> int:
     if bad:
         print("按上面 → 的提示逐个补；补完重跑本命令确认。")
     else:
-        print("全部就绪，可以跑 run.py。")
+        print("全部就绪，可以跑 scripts/run-export-job.py。")
     return 0 if not bad else 1
 
 

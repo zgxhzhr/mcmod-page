@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """meowarchive_io.py — 读喵呜档案导出机的产物，抹平字段大小写差异
 
-为什么需要它：meowarchive 为了兼容 LMS，items 与 entities 的字段名大小写不同——
+为什么需要它：meowarchive 的 items 与 entities 字段名大小写不同——
 
     items:    englishName(小写e)  smallIcon   largeIcon   maxStacksSize   maxDurability
     entities: Englishname(大写E)  Icon        IconSmall   --              --

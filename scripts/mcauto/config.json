@@ -20,17 +20,9 @@
     "2": "E:\\Mod\\其它项目\\mcmod-exporters\\_tools\\gradle-2.14.1"
   },
   "proxy": "http://127.0.0.1:10808",
-  "tool_jars": {
-    "lms_1_21_1": "LetMeSeeSee fork 构建产物（自编）",
-    "irr_1_7_10": "IRR_V1.1.0_MC1.7.10.jar（CurseForge 自取）",
-    "irr_1_12_2": "IRR_V1.1.0_MC1.12.2.jar（CurseForge 自取）",
-    "irr_1_16_x": "IRR-1.0-1.16.X.jar（CurseForge 自取）",
-    "iconr_forge_1_20_1": "IconRenderer-Forge-1.20.1-1.2.0.jar（CurseForge 自取）",
-    "iconr_forge_1_19_2": "IconRenderer-Forge-1.0.2-1.19.2.jar（CurseForge 自取）"
-  },
+  "tool_jars": {},
   "tool_dirs": [
     "E:\\Mod\\百科-语料\\mcauto-cache\\mods",
-    "C:\\Users\\MKIII\\Downloads",
-    "E:\\Mod\\其它项目\\mcmod-exporters\\LetMeSeeSee\\build\\libs"
+    "C:\\Users\\MKIII\\Downloads"
   ]
 }

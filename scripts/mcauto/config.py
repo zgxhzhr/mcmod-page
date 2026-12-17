@@ -20,7 +20,7 @@ config.json 的键（写哪些覆盖哪些，没写的用默认）：
       "java":      {"8": "…jdk8", "17": "…", "21": "…", "25": "…"},
       "gradle":    {"8": "…gradle-8.9", "7": "…", "4": "…", "2": "…"},
       "proxy":     "http://127.0.0.1:10808",
-      "tool_jars": {"lms": "…", "irr_1_7_10": "…", …}   # 站方工具的本地路径（自备）
+      "tool_jars": {"meowarchive": "…"}          # 导出器 jar 的本地路径（可选，自备）
     }
 
 **java["8"] 必须放在工作区之外**：DSH 会把工作区标成 Low 完整性级别，
@@ -52,11 +52,10 @@ DEFAULTS = {
     },
     "proxy": "http://127.0.0.1:10808",
     "tool_jars": {},
-    # 站方工具 jar 的搜索目录（自备的 jar 放这里，doctor 会扫）
+    # 导出器 jar 的搜索目录（自备的 meowarchive jar 放这里，doctor 会扫）
     "tool_dirs": [
         r"E:\Mod\百科-语料\mcauto-cache\mods",
         r"C:\Users\MKIII\Downloads",
-        r"E:\Mod\其它项目\mcmod-exporters\LetMeSeeSee\build\libs",
     ],
 }
 

@@ -84,8 +84,7 @@ python doctor.py          # 环境 / 启动器 / 工具 jar / 网络 四类逐�
 - 资产名形如 `meowarchive-<loader>-<MC版本>-<工具版本>.jar`；
 - 全版本 release 与单版本 tag（`v<MC版本>-<工具版本>`）并存，旧版本仍按单版本 tag 发布。
 
-> **2026-11-24 起旧的第三方导出器（IRR / IconRenderer / LMS）全部退休**——它们的许可不允许随本仓库分发，
-> 而 meowarchive 已经覆盖这些版本。历史用法与许可边界见 [THIRD-PARTY.md](THIRD-PARTY.md)。
+> 导出工具只使用 meowarchive；导出前请把对应 MC 版本、加载器的 jar 放进目标实例。
 
 ### 一条命令
 
@@ -130,49 +129,15 @@ entities `Englishname`（大写 E）的差异；优先读可选的 `_all.json`�
 
 **不做任何格式转换** —— 工具输出什么就交什么，站方直接吃。
 
-### 流水线五个脚本
+### 流水线脚本
 
 | 脚本 | 做什么 |
 |---|---|
-| `launcher.py` | 读 PCL 的 version json 生成 java 命令行（不启动 PCL） |
-| `agent/AgentMain.java` | Java agent：判断进世界 → 把导出任务投到渲染线程 |
-| `make_world.py` | 用官方服务端生成超平坦存档（客户端造世界要走 GUI） |
-| `fetch_deps.py` | 读 mods.toml 下**声明式**前置（Modrinth 直查优先） |
-| `autodeps.py` | 崩溃报告驱动：缺类 → 找模组 → 下载 → 重跑 |
-| `run.py` | 单模组编排（准备环境 / 启动 / 等产物 / 收尾） |
-| `batch.py` | 批量编排（读 jobs.json，产出交付目录） |
-
-### 踩过的坑（都写在代码注释里了）
-
-- **Fabric 运行时是 intermediary 名字**，按 mojmap 名字反射全部失效 → Fabric 改成让模组自己处理自动化
-- **Forge 1.20.1 是 SRG 名字** → agent 改成按**类型/签名**找成员，不看名字
-- **任务投递不能盲试**：`BlockableEventLoop` 有 8 个单 Runnable 参数的方法，其中 submit 系在**当前线程同步执行**；把渲染任务投进去 = agent 线程调 OpenGL → `FATAL ERROR: No context is current`，JVM 当场死。现在按名字白名单（`execute`/`m_18707_`/`method_18856`）
-- **过早反射会让 Forge 卡死**：模组加载期碰 `Minecraft` 类会触发事件总线类转换 → 两阶段（先只看类是否加载）
-- **客户端命令不在 connection 的调度器里**（那是服务端同步下来的）→ Forge 用 `ClientCommandHandler.runCommand`
-- **命令是异步的**：发完要等产物落盘，否则 run.py 立刻杀进程
-- **autodeps 会误判**：模组自己抛的 `ClassNotFoundException`（如 LMS 的 `LMSAgent`）不是缺依赖 → 加三道防线（已安装包过滤 / 无意义词过滤 / 下载后校验 jar 里真有那个包）
-- **光标会消失**：GLFW 用 `ShowCursor(FALSE)` 把内部计数器压成负数，固定调几次没用 → 循环到返回值 ≥ 0，并在退出路径强制恢复
-
-### 已退休：两个 fork（2026-11-24 起不再使用）
-
-| fork | 当年改了什么 | 许可 | 现状 |
-|---|---|---|---|
-| [LetMeSeeSee](https://github.com/zgxhzhr/LetMeSeeSee) | 新增实体图标导出 + 给自动化用的静态入口 | LGPLv3 | 被 meowarchive 取代 |
-| [IconRenderer](https://github.com/zgxhzhr/IconRenderer) | 补了缺失的构建配置 + 自触发入口（Fabric） | GPL-3.0 | 被 meowarchive 取代 |
-
-两者都是 copyleft，分发时必须连源码一起给——这正是改用自研 meowarchive 的原因之一。
-
-### 手工覆盖图标
-
-有些实体的渲染器依赖运行时状态（射线类被拉成平面、坐骑类需要乘客），离屏渲染注定画不对。
-导出时会标 `noVisual` / `suspect`，需要人工补图的放到：
-
-```
-<缓存>\mcauto-overrides\<modid>\<路径>.png       128×128
-<缓存>\mcauto-overrides\<modid>\<路径>_32.png    32×32（可选）
-```
-
-`run.py` 每次运行会把它拷进 game 目录，导出结果里带 `"iconSource": "override"`。
+| `scripts/run-export-job.py` | 用 job 文件跑一次导出，并按 supervisor 契约归因 |
+| `scripts/mcauto/supervisor.py` | 启动、心跳、超时与结局归因 |
+| `scripts/mcauto/launcher.py` | 读 PCL 的 version json 生成 java 命令行（不启动 PCL） |
+| `scripts/mcauto/config.py` / `config.json` | 路径配置 |
+| `scripts/mcauto/doctor.py` | 环境、启动器、meowarchive jar 与网络自检 |
 
 ---
 
@@ -194,8 +159,6 @@ entities `Englishname`（大写 E）的差异；优先读可选的 `_all.json`�
 | `mcmod-batch.user.js` | 页面内批量面板：新增 / 编辑资料 / 模组介绍再编辑 / 连续执行 |
 | `install-extension.py` | 把油猴脚本装成浏览器扩展（MV3，含 `/class/edit/*`） |
 
-`scripts/_oneoff/` 是历史一次性补丁脚本，不用装也能跑主流程，留着备查。
-
 ### 批量面板支持页面
 
 ```
@@ -216,7 +179,7 @@ entities `Englishname`（大写 E）的差异；优先读可选的 `_all.json`�
 | 依赖 | 用途 | 说明 |
 |---|---|---|
 | PCL + 已安装的 MC 版本 | 导出流水线 | 只读它的 `versions/` 和 `libraries/`，不启动 PCL 本体 |
-| JDK 17 / 21 | 跑客户端、编 agent | 1.20.1 用 17，1.21.1 用 21 |
+| JDK 17 / 21 | 跑客户端 | 1.20.1 用 17，1.21.1 用 21 |
 | Python + Pillow | 全部脚本 | 图标处理要用 |
 | 代理（可选） | 下前置 | 直连 Modrinth 约 0.06 MB/s，走代理 1.7 MB/s |
 
@@ -251,19 +214,13 @@ git -c http.proxy= -c https.proxy= push origin main
 |---|---|
 | `rules/` 或 `SKILL.md` | 跑 `install.ps1` 同步到技能目录 |
 | `scripts/mcmod-batch.user.js` | 跑 `install-extension.py`，再去 `edge://extensions` 重新加载 |
-| `scripts/mcauto/agent/*.java` | 跑 `python scripts/mcauto/build_agent.py` 重新编 jar |
-| 两个 fork 的源码 | 各自 `gradlew build`，产物替换到缓存目录 |
 
 ## License
 
 - **本仓库（代码 + 文档）：CC BY-NC-SA 4.0**（署名—非商业性使用—相同方式共享 4.0 国际），全文见 [LICENSE](LICENSE)
-- **两个 fork 沿用上游许可**：LetMeSeeSee = **LGPL-3.0**，IconRenderer = **GPL-3.0**
-- **GPL/LGPL 二进制只发在各自 fork 的 release 里**，不在本仓库：
-  - [LetMeSeeSee · mcauto-1.0.8](https://github.com/zgxhzhr/LetMeSeeSee/releases/tag/mcauto-1.0.8)
-  - [IconRenderer · fabric-all-mcauto](https://github.com/zgxhzhr/IconRenderer/releases/tag/fabric-all-mcauto)
 - **导出器 meowarchive 是自研 MPL-2.0**，发布在[独立仓库](https://github.com/zgxhzhr/meowarchive)，不在本仓库 release；
   meowarchive 采用 MPL-2.0（独立的可分发二进制），本仓库的文档与脚本为 CC BY-NC-SA 4.0
-- 本仓库 release 只放本仓库许可下的产物：流水线包（world mod 已随 IRR 路径一起退役）
+- 本仓库 release 只放本仓库许可下的产物
 - `examples/` 中的模组名/图标版权属原作者，不在本仓库许可范围内
 
 完整边界见 [THIRD-PARTY.md](THIRD-PARTY.md)。

@@ -13,7 +13,7 @@ import json
 import re
 from pathlib import Path
 
-SRC = Path(r"E:\Mod\模板与工具\发布\mcmod-page\scripts\mcmod-batch.user.js")
+SRC = Path(__file__).resolve().with_name("mcmod-batch.user.js")
 EXT = Path(r"C:\Users\MKIII\AppData\Local\McmodBatchExt")
 
 MATCHES = [

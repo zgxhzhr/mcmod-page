@@ -9,12 +9,11 @@ libraries / assetIndex），自己解析就能对任意已安装版本生成同�
 用法：
 
     # 只打印命令行（不发车）
-    python launcher.py --version 1.21.1-NeoForge_21.1.255 --game-dir D:\tmp\irr --dry-run
+    python launcher.py --version 1.21.1-NeoForge_21.1.255 --game-dir D:\tmp\export --dry-run
 
     # 真正启动
-    python launcher.py --version 1.21.1-NeoForge_21.1.255 --game-dir D:\tmp\irr \
-        --extra-jvm "-DLET_ME_SEE_EXPORT_PATH=D:\tmp\irr\_export" \
-        --javaagent D:\...\mcauto-agent.jar
+    python launcher.py --version 1.21.1-NeoForge_21.1.255 --game-dir D:\tmp\export \
+        --extra-jvm "-Dmeowarchive.job=D:\tmp\export\job.json"
 
 支持：Forge / NeoForge / Fabric / 原版（只要 json 是标准格式）。
 不处理：inheritsFrom 链（PCL 生成的都是扁平化的完整 json；若遇到 inheritsFrom 会提示）
