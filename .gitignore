@@ -7,5 +7,9 @@ _diff/
 scripts/mcauto/agent-build/
 *.class
 
-# 导出器：meowarchive 接管（自研 MIT）。上游/补丁 jar 一律不入库（许可不允许分发）
+# 导出器：meowarchive 接管（自研 MPL-2.0）。上游/补丁 jar 一律不入库（许可不允许分发）
 tools/exporter/*.jar
+
+# 本地维护文档与旧版备份，不入库
+MAINTAINING.md
+SKILL.md.bak-*
