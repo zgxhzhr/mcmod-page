@@ -74,6 +74,43 @@
           }
         } catch (e) { /* 忽略 */ }
         result = out.join(',') || null;
+      } else if (action === 'read-content') {
+        var outObj = null;
+        var cm2 = document.querySelector('#mcmodder-htmleditor .CodeMirror');
+        if (cm2 && cm2.CodeMirror && cm2.CodeMirror.getValue) {
+          outObj = { html: cm2.CodeMirror.getValue() || '', path: 'CodeMirror' };
+        } else {
+          var cms2 = [].slice.call(document.querySelectorAll('.CodeMirror')).filter(function (e) {
+            return e.CodeMirror && e.CodeMirror.getValue;
+          });
+          if (cms2.length) {
+            cms2.sort(function (a, b) { return b.getBoundingClientRect().height - a.getBoundingClientRect().height; });
+            outObj = { html: cms2[0].CodeMirror.getValue() || '', path: 'cm-fallback' };
+          }
+        }
+        if (!outObj) {
+          try {
+            if (window.editor && typeof window.editor.getContent === 'function') {
+              var c = window.editor.getContent();
+              if (c !== null && c !== undefined) outObj = { html: String(c), path: 'UEditor' };
+            }
+          } catch (e) { /* 忽略 */ }
+        }
+        if (!outObj) {
+          var ifr = document.querySelector('#ueditor_0');
+          if (ifr && ifr.contentDocument && ifr.contentDocument.body) {
+            outObj = { html: ifr.contentDocument.body.innerHTML || '', path: 'ueditor-iframe' };
+          }
+        }
+        if (!outObj) {
+          var ta = document.querySelector('textarea.edui-sourcearea, .edui-sourcearea textarea, textarea[id*="source"]');
+          if (ta) outObj = { html: ta.value || '', path: 'textarea-source' };
+        }
+        result = outObj;
+      } else if (action === 'no-leave-tip') {
+        // 编辑页 $(window).bind('beforeunload', () => isShowLeaveTips)；
+        // 源码抓取没有提交，翻页时会被这个提示卡住。
+        try { window.isShowLeaveTips = false; result = true; } catch (e) { result = false; }
       }
     } catch (e) {
       result = null;

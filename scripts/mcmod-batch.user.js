@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MC百科 批量新增资料（通用）
 // @namespace    local.mcmod.batchadd
-// @version      2.58
+// @version      2.65
 // @description  /item/add/* 批量新增；/item/list/* 读取列表；/item/edit/* 批量编辑资料；/class/edit/* 模组介绍再编辑；/class/add/* 模组新增
 // @match        https://www.mcmod.cn/item/add/*
 // @match        https://www1.mcmod.cn/item/add/*
@@ -23,7 +23,7 @@
   'use strict';
 
   // 面板显示用的版本号：只在这里改，三处面板共用
-  const MB_VERSION = '2.58';
+  const MB_VERSION = '2.65';
 
   // 批量编辑队列：键与读写函数必须放在最前，
   // 因为列表页分支在 IIFE 开头就会执行（放在后面会命中 const 的暂时性死区）
@@ -176,11 +176,21 @@
   const classEditMatch = location.pathname.match(/\/class\/edit\/(\d+)/);
   if (classEditMatch) {
     removeStalePanels();
+    if (initClassHarvestRunner('模组介绍')) return;
+    if (initClassPlanRunner('模组介绍')) return;
     initClassEditPanel(classEditMatch[1]);
     return;
   }
 
   // ---------- 模组新增页（/class/add/） ----------
+  const classAddIdMatch = location.pathname.match(/^\/class\/add\/(\d+)\/?$/);
+  if (classAddIdMatch) {
+    removeStalePanels();
+    if (initClassHarvestRunner('模组')) return;
+    if (initClassPlanRunner('模组')) return;
+    initClassAddPanel();
+    return;
+  }
   if (/^\/class\/add\/?$/.test(location.pathname)) {
     removeStalePanels();
     initClassAddPanel();
@@ -1026,6 +1036,294 @@
     return { html: '', path: null };
   }
 
+  /** 等正文编辑器就绪并读出当前源码（用于「导出编辑源码」）。 */
+  async function readEditorSourceNow(maxMs) {
+    const limit = maxMs || 15000;
+    const t0 = Date.now();
+    let ed = getEditorHtml();
+    while (Date.now() - t0 < limit) {
+      if (ed.path === 'CodeMirror' && ed.html) return ed;
+      if (Date.now() - t0 > 700 || !ed.path) {
+        // 扩展隔离世界读不到 CodeMirror 的 JS 属性，改由页面主世界读源码
+        const got = await pageCall('read-content', {});
+        if (got && got.html) return got;
+      }
+      if (ed.path && ed.html) return ed;
+      await sleep(350);
+      ed = getEditorHtml();
+    }
+    return ed;
+  }
+
+  /** 源码抓取队列结束：下载 JSON 并回到来源页。 */
+  function finishSourceHarvest(plan) {
+    const items = plan.harvest || [];
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    suppressLeaveTip();
+    const hasRows = Array.isArray(plan.rows);
+    const payload = { classId: plan.classId, typeId: plan.typeId || '1', total: items.length, items };
+    if (hasRows) payload.rows = plan.rows;
+    downloadJson(payload, (hasRows ? 'mcmod-审核列表含源码-' : 'mcmod-编辑源码-') + stamp + '.json');
+    clearEditPlan();
+    const back = plan.returnUrl || (plan.classId && plan.classId !== 'unknown'
+      ? '/item/list/' + plan.classId + '-' + (plan.typeId || '1') + '.html' : '/');
+    setTimeout(() => { location.href = back; }, 1000);
+    return items.length;
+  }
+
+  /** 关掉编辑页的「是否离开网站？」提示（页面全局 isShowLeaveTips）。 */
+  async function suppressLeaveTip() {
+    try { window.isShowLeaveTips = false; } catch (e) { /* 忽略 */ }
+    try { await pageCall('no-leave-tip', {}); } catch (e) { /* 忽略 */ }
+  }
+
+  /** 往模组页正文编辑器写内容（兼容扩展隔离世界与篡改猴主世界）。 */
+  async function setSourceContent(html) {
+    const cb = document.querySelector('#settings-mcmodder-option-html');
+    if (cb && !cb.checked) {
+      const lab = document.querySelector('label[for="settings-mcmodder-option-html"]');
+      if (lab) { lab.click(); await sleep(400); }
+    }
+    const val = html == null ? '' : String(html);
+    const cmNow = document.querySelector('#mcmodder-htmleditor .CodeMirror');
+    if (cmNow && cmNow.CodeMirror) {
+      cmNow.CodeMirror.setValue(val);
+      try { if (window.editor && typeof window.editor.setContent === 'function') window.editor.setContent(val); } catch (e) { /* 忽略 */ }
+      return 'CodeMirror(源代码编辑器)';
+    }
+    const got = await pageCall('content', { val });
+    if (got) return got + (/(^|,)cm(,|$)/.test(got) ? '(源代码编辑器)' : '');
+    try { if (window.editor && typeof window.editor.setContent === 'function') window.editor.setContent(val); } catch (e) { /* 忽略 */ }
+    const p = setEditorHtml(val);
+    return p || 'UEditor';
+  }
+
+  /** 只比较正文文本与图片地址：用来判断本页是否已经是目标内容（再导入时自动跳过）。 */
+  function sourceKey(html) {
+    const s = String(html || '');
+    const text = s.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, '');
+    const imgs = (s.match(/<img\b[^>]*>/gi) || []).map((tag) => {
+      const m = tag.match(/\bsrc\s*=\s*"([^"]*)"/i) || tag.match(/\bsrc\s*=\s*'([^']*)'/i);
+      return m ? m[1] : '';
+    }).join('|');
+    return text + '##' + imgs;
+  }
+
+  /** 抓取记录：保留来源行（status/mod/againHref 等）的元数据，再写入 html/path。 */
+  function makeHarvestRecord(item, ed) {
+    const rec = Object.assign({}, item || {});
+    delete rec._tr; delete rec._again; delete rec._retire; delete rec.html; delete rec.path;
+    rec.id = rec.id || null;
+    rec.name = rec.name || '';
+    rec.kind = rec.kind || '';
+    rec.verifyId = rec.verifyId || null;
+    rec.targetUrl = rec.targetUrl || '';
+    rec.html = (ed && ed.html) || '';
+    rec.path = (ed && ed.path) || null;
+    return rec;
+  }
+
+  /** 模组页（/class/add/<id>/、/class/edit/...）上的源码抓取队列执行端。 */
+  function initClassHarvestRunner(label) {
+    const plan = loadEditPlan();
+    if (!plan || plan.mode !== 'harvest' || !plan.items || !plan.items[plan.index]) return false;
+    if (document.getElementById('mb-ch-panel')) return true;
+    const item = plan.items[plan.index];
+    const st = document.createElement('style');
+    st.id = 'mb-ch-style';
+    st.textContent = [
+      '#mb-ch-panel{position:fixed !important;right:18px !important;bottom:24px !important;z-index:2147483647 !important;',
+      'width:400px !important;background:#ffffff !important;color:#111827 !important;border:2px solid #7c3aed !important;',
+      'border-radius:10px !important;box-shadow:0 10px 30px rgba(0,0,0,.35) !important;font-size:13.5px !important;',
+      'font-family:"Microsoft YaHei",sans-serif !important;overflow:hidden !important;}',
+      '#mb-ch-panel .mb-hd{padding:9px 12px !important;background:#7c3aed !important;color:#fff !important;font-weight:700 !important;cursor:pointer !important;}',
+      '#mb-ch-panel .mb-bd{padding:10px 12px !important;background:#ffffff !important;color:#111827 !important;}',
+      '#mb-ch-panel #mb-ch-info{color:#111827 !important;font-size:13px !important;line-height:1.5 !important;}',
+      '#mb-ch-panel button{margin:8px 6px 0 0 !important;padding:6px 12px !important;border-radius:6px !important;',
+      'border:1px solid #6d28d9 !important;background:#7c3aed !important;color:#fff !important;font-size:12.5px !important;',
+      'font-weight:600 !important;cursor:pointer !important;}',
+      '#mb-ch-panel pre{margin:8px 0 0 !important;padding:8px !important;background:#f3f4f6 !important;color:#111827 !important;',
+      'border:1px solid #d1d5db !important;border-radius:6px !important;max-height:24vh !important;overflow:auto !important;',
+      'font-size:12px !important;white-space:pre-wrap !important;}',
+    ].join('');
+    document.head.appendChild(st);
+    const panel = document.createElement('div');
+    panel.id = 'mb-ch-panel';
+    panel.innerHTML = '<div class="mb-hd">' + (label || '模组') + '源码抓取 · v' + MB_VERSION + '</div><div class="mb-bd">' +
+      '<div id="mb-ch-info"></div><button id="mb-ch-skip">跳过本条</button><pre id="mb-ch-out"></pre></div>';
+    document.body.appendChild(panel);
+    raiseToTopLayer(panel);
+    try { if (localStorage.getItem('mb-collapsed-classharvest') === null) localStorage.setItem('mb-collapsed-classharvest', '0'); } catch (e) { /* 忽略 */ }
+    makeCollapsible(panel, '.mb-hd', '.mb-bd', 'classharvest');
+
+    const info = (s) => { const e = document.getElementById('mb-ch-info'); if (e) e.textContent = s; };
+    const out = (s) => { const e = document.getElementById('mb-ch-out'); if (e) e.textContent = s; };
+    let advancing = false;
+    let cancelled = false;
+
+    info('抓取源码：第 ' + (plan.index + 1) + '/' + plan.items.length + ' 条 ' + (item.name || item.verifyId || item.id || ''));
+
+    async function advance() {
+      if (advancing) return;
+      advancing = true;
+      await suppressLeaveTip();
+      plan.index += 1;
+      saveEditPlan(plan);
+      if (plan.index >= plan.items.length) {
+        const n = finishSourceHarvest(plan);
+        info('源码抓取完成，共 ' + n + ' 条；JSON 已下载');
+        return;
+      }
+      const nxt = plan.items[plan.index];
+      setTimeout(() => { location.href = urlOfTask(nxt, plan.classId); }, 900);
+    }
+
+    async function run() {
+      info('抓取源码：' + (item.name || item.verifyId || item.id || ''));
+      try {
+        const ed = await readEditorSourceNow(15000);
+        if (cancelled) return;
+        plan.harvest = plan.harvest || [];
+        plan.harvest.push(makeHarvestRecord(item, ed));
+        saveEditPlan(plan);
+        info('已抓取 ' + (item.name || item.verifyId || item.id) + ' 源码（' + (ed.path || '未找到编辑器') +
+             '，' + ((ed.html || '').length) + ' 字）');
+        out((ed.html || '').slice(0, 300));
+      } catch (err) {
+        plan.harvest = plan.harvest || [];
+        const rec = makeHarvestRecord(item, null);
+        rec.error = String(err);
+        plan.harvest.push(rec);
+        saveEditPlan(plan);
+        info('抓取失败：' + (item.name || item.id) + '：' + err.message);
+      }
+      setTimeout(advance, 500);
+    }
+
+    const startTimer = setTimeout(run, 1800);
+    document.getElementById('mb-ch-skip').addEventListener('click', () => {
+      if (advancing) return;
+      cancelled = true;
+      clearTimeout(startTimer);
+      info('已跳过：' + (item.name || item.verifyId || item.id || ''));
+      advance();
+    });
+    return true;
+  }
+
+  /** 模组页（/class/add/<id>/）上的批量再编辑执行端（verify 导入计划用）。 */
+  function initClassPlanRunner(label) {
+    const plan = loadEditPlan();
+    if (!plan || plan.mode === 'harvest' || !plan.autoRun || !plan.items || !plan.items[plan.index]) return false;
+    const item = plan.items[plan.index];
+    const target = String(item.targetUrl || '');
+    if (target && location.pathname.indexOf(target) !== 0) return false;
+    if (document.getElementById('mb-crp-panel')) return true;
+    const st = document.createElement('style');
+    st.id = 'mb-crp-style';
+    st.textContent = [
+      '#mb-crp-panel{position:fixed !important;right:18px !important;bottom:24px !important;z-index:2147483647 !important;',
+      'width:400px !important;background:#ffffff !important;color:#111827 !important;border:2px solid #15803d !important;',
+      'border-radius:10px !important;box-shadow:0 10px 30px rgba(0,0,0,.35) !important;font-size:13.5px !important;',
+      'font-family:"Microsoft YaHei",sans-serif !important;overflow:hidden !important;}',
+      '#mb-crp-panel .mb-hd{padding:9px 12px !important;background:#15803d !important;color:#fff !important;font-weight:700 !important;cursor:pointer !important;}',
+      '#mb-crp-panel .mb-bd{padding:10px 12px !important;background:#ffffff !important;color:#111827 !important;}',
+      '#mb-crp-panel #mb-crp-info{color:#111827 !important;font-size:13px !important;line-height:1.5 !important;}',
+      '#mb-crp-panel button{margin:8px 6px 0 0 !important;padding:6px 12px !important;border-radius:6px !important;',
+      'border:1px solid #166534 !important;background:#15803d !important;color:#fff !important;font-size:12.5px !important;',
+      'font-weight:600 !important;cursor:pointer !important;}',
+      '#mb-crp-panel pre{margin:8px 0 0 !important;padding:8px !important;background:#f3f4f6 !important;color:#111827 !important;',
+      'border:1px solid #d1d5db !important;border-radius:6px !important;max-height:24vh !important;overflow:auto !important;',
+      'font-size:12px !important;white-space:pre-wrap !important;}',
+    ].join('');
+    document.head.appendChild(st);
+    const panel = document.createElement('div');
+    panel.id = 'mb-crp-panel';
+    panel.innerHTML = '<div class="mb-hd">' + (label || '模组') + '再编辑 · 批量 v' + MB_VERSION + '</div><div class="mb-bd">' +
+      '<div id="mb-crp-info"></div><button id="mb-crp-skip">跳过本条</button><pre id="mb-crp-out"></pre></div>';
+    document.body.appendChild(panel);
+    raiseToTopLayer(panel);
+    try { if (localStorage.getItem('mb-collapsed-classplan') === null) localStorage.setItem('mb-collapsed-classplan', '0'); } catch (e) { /* 忽略 */ }
+    makeCollapsible(panel, '.mb-hd', '.mb-bd', 'classplan');
+
+    const info = (s) => { const e = document.getElementById('mb-crp-info'); if (e) e.textContent = s; };
+    const out = (s) => { const e = document.getElementById('mb-crp-out'); if (e) e.textContent = s; };
+    let advancing = false;
+    let cancelled = false;
+    info('再编辑：第 ' + (plan.index + 1) + '/' + plan.items.length + ' 条 ' + (item.name || ''));
+
+    async function advance() {
+      if (advancing) return;
+      advancing = true;
+      await suppressLeaveTip();
+      plan.index += 1;
+      saveEditPlan(plan);
+      if (plan.index >= plan.items.length) {
+        const back = plan.returnUrl || '/verify.html';
+        const total = plan.items.length;
+        clearEditPlan();
+        info('队列完成，共 ' + total + ' 条');
+        setTimeout(() => { location.href = back; }, 1200);
+        return;
+      }
+      const nxt = plan.items[plan.index];
+      setTimeout(() => { location.href = urlOfTask(nxt, plan.classId); }, 900);
+    }
+
+    async function runOne() {
+      info('正在填入：' + (item.name || ''));
+      try {
+        const wait = await readEditorSourceNow(12000);
+        if (cancelled) return;
+        out('编辑器：' + (wait.path || '未找到'));
+        if (item.html && wait.html && sourceKey(wait.html) === sourceKey(item.html)) {
+          info('本页正文已是目标内容，自动跳过：' + (item.name || ''));
+          out((wait.html || '').slice(0, 300));
+          await advance();
+          return;
+        }
+        const path = await setSourceContent(item.html || '');
+        if (cancelled) return;
+        const rm = item.remark || item.editRemark || item.editNote || '';
+        if (rm) {
+          const hid = document.querySelector('[data-multi-name="class-data"][data-multi-id="remark"]');
+          if (hid) setVal(hid, rm);
+          const ta = document.querySelector('#mcmodder-textarea-remark');
+          if (ta) setVal(ta, rm);
+        }
+        await sleep(500);
+        info('正文已写入（' + path + '），正在提交…');
+        const btn = document.querySelector('#edit-submit-button') || findSubmitButton();
+        if (!btn) { plan.paused = true; saveEditPlan(plan); info('找不到提交按钮，已暂停'); return; }
+        btn.click();
+        await sleep(2600);
+        if (cancelled) return;
+        const ok = findConfirmAny();
+        if (!ok) { plan.paused = true; saveEditPlan(plan); info('没等到确认按钮（可能被校验拦住，请看页面提示）'); return; }
+        ok.click();
+        info('已点确认「' + (ok.innerText || '').trim().slice(0, 8) + '」，等待跳转下一条…');
+        await sleep(2800);
+        if (cancelled) return;
+        await advance();
+      } catch (err) {
+        plan.paused = true;
+        saveEditPlan(plan);
+        info('执行失败：' + err.message);
+        console.error('[批量工具] 模组再编辑失败', err);
+      }
+    }
+
+    const startTimer = setTimeout(runOne, 1800);
+    document.getElementById('mb-crp-skip').addEventListener('click', () => {
+      if (advancing) return;
+      cancelled = true;
+      clearTimeout(startTimer);
+      info('已跳过：' + (item.name || ''));
+      advance();
+    });
+    return true;
+  }
+
   /** 下载 JSON（队列结束时的旧正文备份）。 */
   function downloadJson(obj, filename) {
     const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
@@ -1033,6 +1331,47 @@
     a.href = URL.createObjectURL(blob);
     a.download = filename;
     a.click();
+  }
+
+  /** 加载页面主世界桥接脚本（扩展的 content script 在隔离世界，看不到 window.jQuery / editor，
+   *  且页面 CSP 禁止内联 script，所以只能注入扩展自带的 page.js 外部脚本）。 */
+  // 用 var：本文件在 IIFE 开头就按 URL 分流并 return，后面声明的 let/const 会停在暂时性死区
+  var pageBridgePromise = null;
+  function ensurePageBridge() {
+    if (pageBridgePromise) return pageBridgePromise;
+    pageBridgePromise = new Promise((resolve) => {
+      if (window.__mbPageBridge) return resolve(true);
+      const rt = (typeof chrome !== 'undefined' && chrome.runtime) || (typeof browser !== 'undefined' && browser.runtime) || null;
+      if (rt && typeof rt.getURL === 'function') {
+        let done = false;
+        const finish = (ok) => { if (!done) { done = true; resolve(ok); } };
+        const s = document.createElement('script');
+        s.src = rt.getURL('page.js');
+        s.onload = () => finish(true);
+        s.onerror = () => finish(false);
+        (document.head || document.documentElement).appendChild(s);
+        setTimeout(() => finish(true), 900);
+      } else {
+        resolve(false);
+      }
+    });
+    return pageBridgePromise;
+  }
+  function pageCall(action, arg) {
+    return ensurePageBridge().then((ok) => {
+      if (!ok) return null;
+      return new Promise((resolve) => {
+        const id = 'mbp' + Math.random().toString(36).slice(2);
+        const listener = (ev) => {
+          if (!ev.data || ev.data.__mbReply !== id) return;
+          window.removeEventListener('message', listener);
+          resolve(ev.data.result);
+        };
+        window.addEventListener('message', listener);
+        window.postMessage({ __mbCall: id, action, arg }, '*');
+        setTimeout(() => { window.removeEventListener('message', listener); resolve(null); }, 1200);
+      });
+    });
   }
 
   /** 编辑页提交按钮可能叫「完成编辑 / 保存 / 提交」，新增页是 #edit-submit-button。 */
@@ -1238,7 +1577,8 @@
          '（资料 id ' + item.id + '，当前页 ' + itemId + '）');
     out('将写入的字段：' + Object.keys(item).filter((k) => ['id', 'name'].indexOf(k) < 0).join(', '));
 
-    function advance() {
+    async function advance() {
+      await suppressLeaveTip();
       plan.index += 1;
       saveEditPlan(plan);
       if (plan.index >= plan.items.length) {
@@ -1256,6 +1596,40 @@
       }
       const nxt = plan.items[plan.index];
       setTimeout(() => { location.href = urlOfTask(nxt, plan.classId); }, 900);
+    }
+
+    async function advanceHarvest() {
+      await suppressLeaveTip();
+      plan.index += 1;
+      saveEditPlan(plan);
+      if (plan.index >= plan.items.length) {
+        const n = finishSourceHarvest(plan);
+        info('源码抓取完成，共 ' + n + ' 条；JSON 已下载');
+        return;
+      }
+      const nxt = plan.items[plan.index];
+      setTimeout(() => { location.href = urlOfTask(nxt, plan.classId); }, 900);
+    }
+
+    async function harvestOne() {
+      if (!item) return;
+      info('抓取源码：' + (item.name || item.id));
+      try {
+        const ed = await readEditorSourceNow(15000);
+        plan.harvest = plan.harvest || [];
+        plan.harvest.push(makeHarvestRecord(item, ed));
+        saveEditPlan(plan);
+        info('已抓取 ' + (item.name || item.id) + ' 源码（' + (ed.path || '未找到编辑器') +
+             '，' + ((ed.html || '').length) + ' 字）');
+      } catch (err) {
+        plan.harvest = plan.harvest || [];
+        const rec = makeHarvestRecord(item, null);
+        rec.error = String(err);
+        plan.harvest.push(rec);
+        saveEditPlan(plan);
+        info('抓取失败：' + (item.name || item.id) + '：' + err.message);
+      }
+      setTimeout(advanceHarvest, 500);
     }
 
     async function doRun() {
@@ -1322,8 +1696,13 @@
       info('自动执行已暂停（仍可手动点「执行本页编辑」）');
     });
 
-    // 自动执行：队列里带 autoRun 时，到此页自动填写→提交→跳下一条
-    if (!noQueue && plan.autoRun && !plan.paused) {
+    // 抓取源码模式：不提交，只读编辑器源码，然后翻下一条
+    if (!noQueue && plan.mode === 'harvest' && !plan.paused) {
+      info('抓取源码中：第 ' + (plan.index + 1) + '/' + plan.items.length + ' 条 ' +
+           (item.name || item.id));
+      setTimeout(harvestOne, 1800);
+    } else if (!noQueue && plan.autoRun && !plan.paused) {
+      // 自动执行：队列里带 autoRun 时，到此页自动填写→提交→跳下一条
       info('自动执行中：第 ' + (plan.index + 1) + '/' + plan.items.length + ' 条 ' +
            (item.name || item.id) + '，1.5 秒后自动提交…');
       setTimeout(doRun, 1500);
@@ -1512,7 +1891,7 @@
       '<div id="mb-verify-info">未读取</div>' +
       '<div style="margin:8px 0">' +
       '<button id="mb-verify-read">读取审核列表</button>' +
-      '<button id="mb-verify-dl">导出 JSON</button>' +
+      '<button id="mb-verify-export" style="background:#0f766e !important;border-color:#115e59 !important">导出 JSON（含源码）</button>' +
       '<button id="mb-verify-diag">诊断</button>' +
       '<button id="mb-verify-batchretire" style="background:#b91c1c !important;border-color:#991b1b !important">批量撤回</button>' +
       '<button id="mb-verify-selretirable" style="background:#374151 !important;border-color:#1f2937 !important">全选可撤回</button>' +
@@ -1861,7 +2240,7 @@
           });
 
           saveEditPlan({ classId, typeId: raw.typeId || '1', items: queue, index: 0,
-                         autoRun: true, paused: false });
+                         autoRun: true, paused: false, returnUrl: location.href });
           info('已匹配 ' + queue.length + ' 条' + (missed.length ? '，未匹配 ' + missed.length + ' 条' : '') +
                '；开始自动再编辑…');
           const first = queue[0];
@@ -1887,16 +2266,26 @@
       if (sel.length > 12) info('只打开了前 12 个（共 ' + sel.length + ' 条）');
     });
 
-    document.getElementById('mb-verify-dl').addEventListener('click', () => {
+    document.getElementById('mb-verify-export').addEventListener('click', () => {
       if (!rows.length) rows = parseVerifyRows();
-      const clean = rows.map((r) => {
+      const sel = selectedRows().filter((r) => r.id || r.againHref);
+      if (!sel.length) return info('先在列表里勾选要导出的条目（可点「全选」）');
+      const clean = sel.map((r) => {
         const o = Object.assign({}, r);
         delete o._tr; delete o._again; delete o._retire;
         return o;
       });
-      downloadJson({ total: clean.length, rows: clean }, 'mcmod-审核列表-' +
-        new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19) + '.json');
-      info('已导出 ' + rows.length + ' 条');
+      const queue = clean.map((r) => Object.assign({}, r, {
+        id: r.id || null, name: r.name || '', kind: r.kind || '',
+        verifyId: r.verifyId || null, targetUrl: r.againHref || '',
+      }));
+      const classId = (location.search.match(/classid=(\d+)/) || [])[1] || '31864';
+      saveEditPlan({
+        classId, typeId: '1', items: queue, index: 0, mode: 'harvest', harvest: [], rows: clean,
+        autoRun: false, paused: false, returnUrl: location.href,
+      });
+      info('已勾选 ' + queue.length + ' 条，开始抓取源码并合并导出 JSON…');
+      setTimeout(() => { location.href = urlOfTask(queue[0], classId); }, 700);
     });
 
     document.getElementById('mb-verify-diag').addEventListener('click', () => {
@@ -2200,46 +2589,6 @@
       if (hit) return hit[0];
       if (aliases && aliases[s] !== undefined) return aliases[s];
       return null;
-    }
-
-    /** 加载页面主世界桥接脚本（扩展的 content script 在隔离世界，看不到 window.jQuery / editor，
-     *  且页面 CSP 禁止内联 script，所以只能注入扩展自带的 page.js 外部脚本）。 */
-    let pageBridgePromise = null;
-    function ensurePageBridge() {
-      if (pageBridgePromise) return pageBridgePromise;
-      pageBridgePromise = new Promise((resolve) => {
-        if (window.__mbPageBridge) return resolve(true);
-        const rt = (typeof chrome !== 'undefined' && chrome.runtime) || (typeof browser !== 'undefined' && browser.runtime) || null;
-        if (rt && typeof rt.getURL === 'function') {
-          let done = false;
-          const finish = (ok) => { if (!done) { done = true; resolve(ok); } };
-          const s = document.createElement('script');
-          s.src = rt.getURL('page.js');
-          s.onload = () => finish(true);
-          s.onerror = () => finish(false);
-          (document.head || document.documentElement).appendChild(s);
-          setTimeout(() => finish(true), 900);
-        } else {
-          resolve(false);
-        }
-      });
-      return pageBridgePromise;
-    }
-    function pageCall(action, arg) {
-      return ensurePageBridge().then((ok) => {
-        if (!ok) return null;
-        return new Promise((resolve) => {
-          const id = 'mbp' + Math.random().toString(36).slice(2);
-          const listener = (ev) => {
-            if (!ev.data || ev.data.__mbReply !== id) return;
-            window.removeEventListener('message', listener);
-            resolve(ev.data.result);
-          };
-          window.addEventListener('message', listener);
-          window.postMessage({ __mbCall: id, action, arg }, '*');
-          setTimeout(() => { window.removeEventListener('message', listener); resolve(null); }, 900);
-        });
-      });
     }
 
     function setCheckbox(el, want) {
@@ -2701,20 +3050,57 @@
          '（审核项 ' + verifyId + '）');
     out('将写入的字段：' + Object.keys(item).filter((k) => ['id', 'kind', 'verifyId', 'targetUrl', '_tr'].indexOf(k) < 0).join(', '));
 
-    function advanceAdd() {
+    async function advanceAdd() {
+      await suppressLeaveTip();
       plan.index += 1;
       saveEditPlan(plan);
       if (plan.index >= plan.items.length) {
+        const back = plan.returnUrl || '';
         clearEditPlan();
         info('队列完成，共 ' + plan.items.length + ' 条');
+        if (back) setTimeout(() => { location.href = back; }, 1200);
         return;
       }
       const nxt = plan.items[plan.index];
       setTimeout(() => { location.href = urlOfTask(nxt, plan.classId); }, 900);
     }
 
+    async function advanceAddHarvest() {
+      await suppressLeaveTip();
+      plan.index += 1;
+      saveEditPlan(plan);
+      if (plan.index >= plan.items.length) {
+        const n = finishSourceHarvest(plan);
+        info('源码抓取完成，共 ' + n + ' 条；JSON 已下载');
+        return;
+      }
+      const nxt = plan.items[plan.index];
+      setTimeout(() => { location.href = urlOfTask(nxt, plan.classId); }, 900);
+    }
+
+    async function harvestAddOne() {
+      info('抓取源码：' + (item.name || item.regname || item.verifyId));
+      try {
+        const ed = await readEditorSourceNow(15000);
+        plan.harvest = plan.harvest || [];
+        plan.harvest.push(makeHarvestRecord(item, ed));
+        saveEditPlan(plan);
+        info('已抓取 ' + (item.name || item.verifyId) + ' 源码（' + (ed.path || '未找到编辑器') +
+             '，' + ((ed.html || '').length) + ' 字）');
+      } catch (err) {
+        plan.harvest = plan.harvest || [];
+        const rec = makeHarvestRecord(item, null);
+        rec.error = String(err);
+        plan.harvest.push(rec);
+        saveEditPlan(plan);
+        info('抓取失败：' + (item.name || item.verifyId) + '：' + err.message);
+      }
+      setTimeout(advanceAddHarvest, 500);
+    }
+
     async function runOne() {
       try {
+        if (item.contentOnly) { await runContentOnly(); return; }
         info('正在填写…');
         const it = Object.assign({}, item);
         if (!it.remark && it.editRemark) it.remark = it.editRemark;   // 附言字段兼容
@@ -2736,11 +3122,51 @@
       }
     }
 
+    async function runContentOnly() {
+      info('正在按正文重编辑：' + (item.name || item.regname || item.id || ''));
+      try {
+        const wait = await readEditorSourceNow(12000);
+        const cur = wait.html || '';
+        if (item.html && cur && sourceKey(cur) === sourceKey(item.html)) {
+          info('本页正文已是目标内容，自动跳过：' + (item.name || ''));
+          await advanceAdd();
+          return;
+        }
+        const path = await setSourceContent(item.html || '');
+        const rm = item.remark || item.editRemark || '';
+        if (rm) {
+          const hid = document.querySelector('[data-multi-id="remark"]');
+          if (hid) setVal(hid, rm);
+          const ta = document.querySelector('#mcmodder-textarea-remark');
+          if (ta) setVal(ta, rm);
+        }
+        await sleep(500);
+        info('正文已写入（' + path + '），正在提交…');
+        const btn = findSubmitButton();
+        if (!btn) { info('找不到提交按钮'); return; }
+        btn.click();
+        await sleep(2400);
+        const ok = findConfirmAny();
+        if (!ok) { info('点了提交但没等到确认按钮，请手动确认'); return; }
+        ok.click();
+        info('已提交，跳下一条…');
+        await sleep(2400);
+        await advanceAdd();
+      } catch (err) {
+        info('执行失败：' + err.message);
+        console.error('[批量工具] 新增页正文重编辑失败', err);
+      }
+    }
+
     document.getElementById('mb-addq-run').addEventListener('click', runOne);
     document.getElementById('mb-addq-skip').addEventListener('click', advanceAdd);
     document.getElementById('mb-addq-clear').addEventListener('click', () => { clearEditPlan(); info('队列已清空'); });
 
-    if (plan.autoRun && !plan.paused) {
+    if (plan.mode === 'harvest' && !plan.paused) {
+      info('抓取源码中：第 ' + (plan.index + 1) + '/' + plan.items.length + ' 条 ' +
+           (item.name || item.regname || item.verifyId));
+      setTimeout(harvestAddOne, 1800);
+    } else if (plan.autoRun && !plan.paused) {
       info('自动执行中：第 ' + (plan.index + 1) + '/' + plan.items.length + ' 条，1.5 秒后提交…');
       setTimeout(runOne, 1500);
     }

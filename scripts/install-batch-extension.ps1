@@ -1,4 +1,4 @@
-﻿# 把「MC百科 批量新增」装成浏览器扩展（Edge / Chrome 通用）
+# 把「MC百科 批量新增」装成浏览器扩展（Edge / Chrome 通用）
 # 装一次之后：/item/add/ 出现「批量新增」面板；/item/list/ 出现「列表工具」面板（v2.6）。
 #
 # 用法（在本文件所在目录）：
@@ -23,13 +23,20 @@ if (-not (Test-Path $src)) { throw "找不到 mcmod-batch.user.js，请把它和
 
 if (-not (Test-Path $dest)) { New-Item -ItemType Directory -Path $dest -Force | Out-Null }
 Copy-Item $src (Join-Path $dest 'content.js') -Force
+Copy-Item (Join-Path $here 'mcmod-batch-page.js') (Join-Path $dest 'page.js') -Force
 
 $manifest = @'
 {
   "manifest_version": 3,
   "name": "MC百科 批量新增",
-  "version": "2.37",
-  "description": "在 MC百科 新增资料页注入「批量新增」按钮，批量填充并提交资料。",
+  "version": "2.65",
+  "description": "在 MC百科 新增/编辑资料页、模组新增页与模组介绍编辑页注入批量面板，批量填充并提交。",
+  "web_accessible_resources": [
+    {
+      "resources": ["page.js"],
+      "matches": ["https://www.mcmod.cn/*", "https://www1.mcmod.cn/*"]
+    }
+  ],
   "content_scripts": [
     {
       "matches": [
@@ -40,6 +47,10 @@ $manifest = @'
         "https://www.mcmod.cn/item/edit/*",
         "https://www.mcmod.cn/verify*",
         "https://www1.mcmod.cn/item/edit/*",
+        "https://www.mcmod.cn/class/add/*",
+        "https://www1.mcmod.cn/class/add/*",
+        "https://www.mcmod.cn/class/edit/*",
+        "https://www1.mcmod.cn/class/edit/*",
         "https://www1.mcmod.cn/verify*"
       ],
       "js": ["content.js"],
